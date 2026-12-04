@@ -122,8 +122,9 @@
         <div>
           <h3>{{ g.goal.name }}</h3>
           <span class="chip chip--priority-{{ g.goal.priority }}">{{ g.goal.priority_label }}</span>
+          <div class="small">{{ status_badge(g.projection.status) }}</div>
         </div>
-        {{ status_badge(g.projection.status) }}
+        {{ goal_icon(g.goal) }}
       </div>
       <div class="goal-amounts">
         <span class="big">{{ g.current_pence | gbp0 }}</span>
@@ -149,4 +150,8 @@
 {% macro inline_logo(name) -%}
 {%- set logo = provider_logo(name) -%}
 {%- if logo %}<img class="provider-logo provider-logo--inline" src="{{ logo }}" width="16" height="16" alt=""> {% endif -%}
+{%- endmacro %}
+
+{% macro goal_icon(goal, inline=false) -%}
+{%- if goal.icon_url %}<img class="provider-logo{% if inline %} provider-logo--inline{% endif %}" src="{{ goal.icon_url }}" width="{{ 16 if inline else 24 }}" height="{{ 16 if inline else 24 }}" alt="{{ '' if inline else goal.kind_label }}"{% if not inline %} title="{{ goal.kind_label }}"{% endif %}>{% if inline %} {% endif %}{% endif -%}
 {%- endmacro %}

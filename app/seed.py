@@ -59,6 +59,7 @@ def seed(session: Session, today: dt.date, months: int = 20) -> None:
         [
             Goal(
                 name="Emergency fund",
+                kind="emergency",
                 priority=1,
                 target_pence=10_000_00,
                 start_date=start,
@@ -89,6 +90,7 @@ def seed(session: Session, today: dt.date, months: int = 20) -> None:
             ),
             Goal(
                 name="Holiday 2027",
+                kind="holiday",
                 priority=3,
                 target_pence=3_000_00,
                 start_date=start,

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from fastapi.templating import Jinja2Templates
 
-from .models import DEBT_KINDS, KIND_SLOTS, POT_KINDS, PRIORITIES
+from .models import DEBT_KINDS, GOAL_KINDS, KIND_SLOTS, POT_KINDS, PRIORITIES
 from .money import format_gbp, pence_to_input
 
 templates = Jinja2Templates(directory=Path(__file__).resolve().parent / "templates")
@@ -92,3 +92,4 @@ env.globals["CSS_VERSION"] = int(
 env.globals["DEBT_KINDS"] = DEBT_KINDS
 env.globals["KIND_SLOTS"] = KIND_SLOTS
 env.globals["PRIORITIES"] = PRIORITIES
+env.globals["GOAL_KINDS"] = GOAL_KINDS

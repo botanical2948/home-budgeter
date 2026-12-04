@@ -15,6 +15,14 @@
   <label>Name
     <input name="name" value="{{ values.name }}" required maxlength="120" placeholder="e.g. Emergency fund" autofocus>
   </label>
+  <label>Type
+    <select name="kind">
+      <option value="">No type</option>
+      {% for key, label in GOAL_KINDS.items() %}
+      <option value="{{ key }}" {% if values.kind == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
   <div class="row">
     <label>Target amount
       {{ money_input('target', values.target, '10000') }}

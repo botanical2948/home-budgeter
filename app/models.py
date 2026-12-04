@@ -29,6 +29,12 @@ PRIORITIES = {
 }
 DEFAULT_PRIORITY = 2
 
+# Optional goal types. A goal with a type shows its icon: app/static/logos/goals/<type>.svg.
+GOAL_KINDS = {
+    "emergency": "Emergency fund",
+    "holiday": "Holiday",
+}
+
 # Pot types, in the order the pots page shows its sections.
 POT_KINDS = {
     "monzo_pot": "Monzo pot",
@@ -142,6 +148,7 @@ class Goal(Base):
     start_date: Mapped[dt.date] = mapped_column(Date)
     target_date: Mapped[dt.date | None] = mapped_column(Date)
     priority: Mapped[int] = mapped_column(Integer, default=DEFAULT_PRIORITY, server_default="2")
+    kind: Mapped[str | None] = mapped_column(String(20))
     notes: Mapped[str | None] = mapped_column(Text)
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=now)
@@ -153,6 +160,14 @@ class Goal(Base):
     @property
     def priority_label(self) -> str:
         return PRIORITIES.get(self.priority, PRIORITIES[DEFAULT_PRIORITY])
+
+    @property
+    def kind_label(self) -> str | None:
+        return GOAL_KINDS.get(self.kind) if self.kind else None
+
+    @property
+    def icon_url(self) -> str | None:
+        return f"/static/logos/goals/{self.kind}.svg" if self.kind in GOAL_KINDS else None
 
 
 class GoalPot(Base):

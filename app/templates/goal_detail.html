@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status_badge, meter %}
+{% from "_macros.html" import status_badge, meter, goal_icon %}
 {% set nav = 'goals' %}
 {% set p = view.projection %}
 {% block title %}{{ goal.name }}{% endblock %}
@@ -10,7 +10,7 @@
     <p class="muted small"><a href="/goals">Goals</a> /</p>
     <h1>{{ goal.name }} <span class="chip chip--priority-{{ goal.priority }}">{{ goal.priority_label }}</span>{% if goal.archived %} <span class="chip">Archived</span>{% endif %}</h1>
     <p class="muted">
-      Target {{ goal.target_pence | gbp0 }}{% if goal.target_date %} by {{ goal.target_date | nice_date }}{% endif %}
+      {% if goal.kind %}{{ goal_icon(goal, inline=true) }}{{ goal.kind_label }} · {% endif %}Target {{ goal.target_pence | gbp0 }}{% if goal.target_date %} by {{ goal.target_date | nice_date }}{% endif %}
       · tracking since {{ goal.start_date | nice_date }}
     </p>
   </div>

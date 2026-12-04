@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..db import SessionDep
 from ..forms import parse_date, redirect, text
-from ..models import DEFAULT_PRIORITY, PRIORITIES, Goal, GoalPot, Pot
+from ..models import DEFAULT_PRIORITY, GOAL_KINDS, PRIORITIES, Goal, GoalPot, Pot
 from ..money import parse_pounds, pence_to_input
 from ..services.views import (
     allocation_goals,
@@ -56,6 +56,7 @@ def _values_from_goal(goal: Goal | None) -> dict:
             "start_date": dt.date.today().isoformat(),
             "target_date": "",
             "priority": DEFAULT_PRIORITY,
+            "kind": "",
             "notes": "",
             "links": set(),
         }
@@ -65,6 +66,7 @@ def _values_from_goal(goal: Goal | None) -> dict:
         "start_date": goal.start_date.isoformat(),
         "target_date": goal.target_date.isoformat() if goal.target_date else "",
         "priority": goal.priority,
+        "kind": goal.kind or "",
         "notes": goal.notes or "",
         "links": {link.pot_id for link in goal.pot_links},
     }
@@ -78,6 +80,7 @@ def _parse(form, session: Session, goal: Goal | None):
         "start_date": text(form, "start_date"),
         "target_date": text(form, "target_date"),
         "priority": text(form, "priority"),
+        "kind": text(form, "kind"),
         "notes": text(form, "notes"),
         "links": set(),
     }
@@ -108,6 +111,9 @@ def _parse(form, session: Session, goal: Goal | None):
     if values["priority"] not in PRIORITIES:
         errors.append("Choose a priority")
 
+    if values["kind"] and values["kind"] not in GOAL_KINDS:
+        errors.append("Choose a goal type from the list")
+
     for pot_id_str in form.getlist("pot"):
         if pot_id_str.isdigit() and session.get(Pot, int(pot_id_str)) is not None:
             values["links"].add(int(pot_id_str))
@@ -118,6 +124,7 @@ def _parse(form, session: Session, goal: Goal | None):
         "start_date": start,
         "target_date": target_date,
         "priority": values["priority"],
+        "kind": values["kind"] or None,
         "notes": values["notes"] or None,
     }
     return values, errors, parsed, values["links"]

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Red piggy bank with a white plus -->
+  <path fill="#c62828" d="M24 12l7 7h-7z"/>
+  <rect x="17" y="46" width="7" height="10" rx="2" fill="#b71c1c"/>
+  <rect x="38" y="46" width="7" height="10" rx="2" fill="#b71c1c"/>
+  <path fill="none" stroke="#c62828" stroke-width="3" stroke-linecap="round" d="M7 31c-3 0-4-3-2-5"/>
+  <ellipse cx="31" cy="34" rx="23" ry="17" fill="#e53935"/>
+  <rect x="50" y="29" width="10" height="11" rx="4" fill="#c62828"/>
+  <circle cx="54" cy="34.5" r="1.3" fill="#7f0000"/>
+  <circle cx="44" cy="27" r="2" fill="#4a0000"/>
+  <rect x="25" y="17" width="12" height="3" rx="1.5" fill="#7f0000"/>
+  <path fill="#fff" d="M28 25h6v6h6v6h-6v6h-6v-6h-6v-6h6z"/>
+</svg>

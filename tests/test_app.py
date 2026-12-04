@@ -678,3 +678,32 @@ def test_end_date_counts_as_a_deadline():
     assert next_deadline(debt, today) == dt.date(2026, 9, 1)  # the 0% deal ends first
     assert next_deadline(debt, dt.date(2026, 10, 1)) == dt.date(2028, 1, 1)  # then the end date
     assert next_deadline(Debt(), today) is None
+
+
+def test_goal_type_is_optional_and_shows_its_icon(client):
+    base = {"target": "1000", "start_date": "2026-01-01"}
+    r = client.post("/goals/new", data={**base, "name": "Rainy day", "kind": "emergency"},
+                    follow_redirects=False)
+    assert r.status_code == 303, r.text
+    rainy = _id_from(r, "/goals/")
+    assert "/static/logos/goals/emergency.svg" in client.get(f"/goals/{rainy}").text
+    assert "/static/logos/goals/emergency.svg" in client.get("/goals").text
+    assert client.get("/static/logos/goals/emergency.svg").status_code == 200
+    assert client.get("/static/logos/goals/holiday.svg").status_code == 200
+
+    r = client.post("/goals/new", data={**base, "name": "Car"}, follow_redirects=False)
+    car = _id_from(r, "/goals/")
+    assert "/static/logos/goals/" not in client.get(f"/goals/{car}").text
+
+    # The type can be changed or removed.
+    r = client.post(f"/goals/{rainy}/edit", data={**base, "name": "Rainy day", "kind": "holiday"},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    assert "holiday.svg" in client.get(f"/goals/{rainy}").text
+    r = client.post(f"/goals/{rainy}/edit", data={**base, "name": "Rainy day", "kind": ""},
+                    follow_redirects=False)
+    assert "/static/logos/goals/" not in client.get(f"/goals/{rainy}").text
+
+    r = client.post("/goals/new", data={**base, "name": "Bad", "kind": "yacht"})
+    assert r.status_code == 400
+    assert "Choose a goal type" in r.text
