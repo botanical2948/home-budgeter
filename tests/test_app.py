@@ -589,25 +589,25 @@ def test_provider_logos(client):
     assert provider_logo("tandem") == "/static/logos/tandem.png"
     assert provider_logo("Scottish Widows") == "/static/logos/scottishwidows.png"
     for name in ("M&S", "M&S Bank", "Marks & Spencer", "marks and spencer"):
-        assert provider_logo(name) == "/static/logos/ms.png"
-    assert provider_logo("Plum") is None and provider_logo(None) is None
+        assert provider_logo(name) == "/static/logos/msbank.png"
+    assert provider_logo("Bank of Nowhere") is None and provider_logo(None) is None
 
     client.post("/debts/new", data={"name": "Card", "kind": "credit_card", "lender": "M&S Bank"})
-    assert 'src="/static/logos/ms.png"' in client.get("/debts").text
-    assert 'src="/static/logos/ms.png"' in client.get("/debts/1").text
+    assert 'src="/static/logos/msbank.png"' in client.get("/debts").text
+    assert 'src="/static/logos/msbank.png"' in client.get("/debts/1").text
 
     client.post("/pots/new", data={"name": "Holiday", "kind": "monzo_pot", "provider": "Monzo"})
     client.post("/pots/new", data={"name": "Other", "kind": "savings", "provider": "Plum"})
     page = client.get("/pots").text
     assert 'src="/static/logos/monzo.svg" width="24" height="24" alt="Monzo"' in page
-    assert '<span class="pot-provider">Plum</span>' in page  # no logo: the name is shown
+    assert 'src="/static/logos/plum.png" width="24" height="24" alt="Plum"' in page
     assert client.get("/static/logos/trading212.png").status_code == 200
 
 
 def test_debt_tile_has_logo_and_no_needs_data_badge(client):
     client.post("/debts/new", data={"name": "Card", "kind": "credit_card", "lender": "M&S Bank"})
     tiles = client.get("/debts").text
-    assert '<img class="provider-logo" src="/static/logos/ms.png"' in tiles
+    assert '<img class="provider-logo" src="/static/logos/msbank.png"' in tiles
     assert "Needs more updates" not in tiles
     assert "Needs more updates" in client.get("/debts/1").text  # still on the debt's own page
 
@@ -682,8 +682,11 @@ def test_end_date_counts_as_a_deadline():
 
 def test_goal_type_is_optional_and_shows_its_icon(client):
     base = {"target": "1000", "start_date": "2026-01-01"}
-    r = client.post("/goals/new", data={**base, "name": "Rainy day", "kind": "emergency"},
-                    follow_redirects=False)
+    r = client.post(
+        "/goals/new",
+        data={**base, "name": "Rainy day", "kind": "emergency"},
+        follow_redirects=False,
+    )
     assert r.status_code == 303, r.text
     rainy = _id_from(r, "/goals/")
     assert "/static/logos/goals/emergency.svg" in client.get(f"/goals/{rainy}").text
@@ -696,14 +699,78 @@ def test_goal_type_is_optional_and_shows_its_icon(client):
     assert "/static/logos/goals/" not in client.get(f"/goals/{car}").text
 
     # The type can be changed or removed.
-    r = client.post(f"/goals/{rainy}/edit", data={**base, "name": "Rainy day", "kind": "holiday"},
-                    follow_redirects=False)
+    r = client.post(
+        f"/goals/{rainy}/edit",
+        data={**base, "name": "Rainy day", "kind": "holiday"},
+        follow_redirects=False,
+    )
     assert r.status_code == 303
     assert "holiday.svg" in client.get(f"/goals/{rainy}").text
-    r = client.post(f"/goals/{rainy}/edit", data={**base, "name": "Rainy day", "kind": ""},
-                    follow_redirects=False)
+    r = client.post(
+        f"/goals/{rainy}/edit",
+        data={**base, "name": "Rainy day", "kind": ""},
+        follow_redirects=False,
+    )
     assert "/static/logos/goals/" not in client.get(f"/goals/{rainy}").text
 
     r = client.post("/goals/new", data={**base, "name": "Bad", "kind": "yacht"})
     assert r.status_code == 400
     assert "Choose a goal type" in r.text
+
+
+def test_every_listed_provider_has_a_logo():
+    from app.providers import PROVIDERS
+    from app.web import provider_logo
+
+    assert [p.name for p in PROVIDERS if provider_logo(p.name) is None] == []
+    assert provider_logo("Amex") == provider_logo("American Express")
+
+
+def test_provider_must_come_from_the_list(tmp_path):
+    import sqlite3
+
+    app = create_app(f"sqlite:///{tmp_path / 'test.db'}", backup=False)
+    with TestClient(app, base_url="http://localhost") as client:
+        # Typed loosely, saved as the listed name.
+        r = client.post(
+            "/pots/new",
+            data={"name": "Saver", "kind": "savings", "provider": "nationwide"},
+            follow_redirects=False,
+        )
+        assert r.status_code == 303
+        saver = _id_from(r, "/pots/")
+        assert "Nationwide" in client.get(f"/pots/{saver}").text
+        r = client.post(
+            "/debts/new",
+            data={"name": "Card", "kind": "credit_card", "lender": "amex"},
+            follow_redirects=False,
+        )
+        assert r.status_code == 303
+        assert "American Express" in client.get(r.headers["location"]).text
+
+        r = client.post(
+            "/pots/new", data={"name": "Odd", "kind": "savings", "provider": "Bank of Nowhere"}
+        )
+        assert r.status_code == 400 and "Provider: choose one from the list" in r.text
+        r = client.post(
+            "/debts/new", data={"name": "Odd", "kind": "loan", "lender": "Bank of Nowhere"}
+        )
+        assert r.status_code == 400 and "Lender: choose one from the list" in r.text
+
+        # The form offers the list and the picker.
+        page = client.get("/pots/new").text
+        assert 'id="provider-choices"' in page and "/static/picker.js" in page
+        assert client.get("/static/picker.js").status_code == 200
+
+        # A provider saved before the list existed is kept on edit, and shown as text.
+        db = sqlite3.connect(tmp_path / "test.db")
+        db.execute("UPDATE pots SET provider = 'Bank of Nowhere' WHERE id = ?", (saver,))
+        db.commit()
+        db.close()
+        assert '<span class="pot-provider">Bank of Nowhere</span>' in client.get("/pots").text
+        r = client.post(
+            f"/pots/{saver}/edit",
+            data={"name": "Saver", "kind": "savings", "provider": "Bank of Nowhere"},
+            follow_redirects=False,
+        )
+        assert r.status_code == 303

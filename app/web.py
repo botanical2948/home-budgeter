@@ -1,21 +1,17 @@
 import datetime as dt
-import re
 from pathlib import Path
 
 from fastapi.templating import Jinja2Templates
 
+from . import providers
 from .models import DEBT_KINDS, GOAL_KINDS, KIND_SLOTS, POT_KINDS, PRIORITIES
 from .money import format_gbp, pence_to_input
 
 templates = Jinja2Templates(directory=Path(__file__).resolve().parent / "templates")
 
-# Provider logos: app/static/logos/<name>.svg or .png, where <name> is the provider in lower case
-# with spaces and punctuation removed ("Trading 212" -> trading212.png). Add a file to add a logo.
+# Provider logos: app/static/logos/<key>.svg or .png, where <key> is the provider's name in lower
+# case with spaces and punctuation removed ("Trading 212" -> trading212.png). See providers.py.
 LOGO_DIR = Path(__file__).resolve().parent / "static" / "logos"
-
-
-def _logo_key(name: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", name.lower())
 
 
 def _load_logos() -> dict[str, str]:
@@ -24,21 +20,26 @@ def _load_logos() -> dict[str, str]:
     )
     logos: dict[str, str] = {}
     for f in files:
-        logos.setdefault(_logo_key(f.stem), f"/static/logos/{f.name}")
+        logos.setdefault(providers.key(f.stem), f"/static/logos/{f.name}")
     return logos
 
 
 LOGOS = _load_logos()
-# Other ways of writing a provider's name, mapped to its logo file's name.
-LOGO_ALIASES = {"msbank": "ms", "marksspencer": "ms", "marksandspencer": "ms"}
 
 
 def provider_logo(provider: str | None) -> str | None:
-    """URL of the provider's (or lender's) logo, if there is one."""
+    """URL of the provider's (or lender's) logo, if there is one. Aliases count: 'Amex' works."""
     if not provider:
         return None
-    key = _logo_key(provider)
-    return LOGOS.get(key) or LOGOS.get(LOGO_ALIASES.get(key, ""))
+    listed = providers.find(provider)
+    return LOGOS.get(providers.key(listed.name if listed else provider))
+
+
+# What the provider picker suggests, for the page's JavaScript.
+PROVIDER_CHOICES = [
+    {"name": p.name, "group": p.group, "aliases": list(p.aliases), "logo": provider_logo(p.name)}
+    for p in sorted(providers.PROVIDERS, key=lambda p: p.name.lower())
+]
 
 
 def _nice_date(d: dt.date | dt.datetime | None) -> str:
@@ -77,6 +78,7 @@ env.filters.update(
 )
 env.globals["POT_KINDS"] = POT_KINDS
 env.globals["provider_logo"] = provider_logo
+env.globals["PROVIDER_CHOICES"] = PROVIDER_CHOICES
 
 
 def _next_deadline(debt) -> dt.date | None:

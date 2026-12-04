@@ -155,3 +155,20 @@
 {% macro goal_icon(goal, inline=false) -%}
 {%- if goal.icon_url %}<img class="provider-logo{% if inline %} provider-logo--inline{% endif %}" src="{{ goal.icon_url }}" width="{{ 16 if inline else 24 }}" height="{{ 16 if inline else 24 }}" alt="{{ '' if inline else goal.kind_label }}"{% if not inline %} title="{{ goal.kind_label }}"{% endif %}>{% if inline %} {% endif %}{% endif -%}
 {%- endmacro %}
+
+{# A text box that suggests listed providers as you type (static/picker.js). Without JavaScript
+   it's a plain box; the server matches what was typed to the list. #}
+{% macro provider_picker(name, value='', placeholder='') -%}
+{%- set logo = provider_logo(value) -%}
+<span class="picker{% if logo %} has-logo{% endif %}" data-picker>
+  <img class="provider-logo provider-logo--inline picker-logo" src="{{ logo or '' }}" alt="" width="16" height="16"{% if not logo %} hidden{% endif %}>
+  <input name="{{ name }}" value="{{ value }}" maxlength="120" placeholder="{{ placeholder }}" autocomplete="off"
+    role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="{{ name }}-options">
+  <ul class="picker-list" id="{{ name }}-options" role="listbox" hidden></ul>
+</span>
+{%- endmacro %}
+
+{% macro provider_picker_assets() -%}
+<script type="application/json" id="provider-choices">{{ PROVIDER_CHOICES | tojson }}</script>
+<script src="/static/picker.js?v={{ CSS_VERSION }}"></script>
+{%- endmacro %}

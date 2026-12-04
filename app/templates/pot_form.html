@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import errors_box, money_input %}
+{% from "_macros.html" import errors_box, money_input, provider_picker, provider_picker_assets %}
 {% set nav = 'pots' %}
 {% block title %}{{ 'Edit ' ~ pot.name if pot else 'New pot' }}{% endblock %}
 {% block content %}
@@ -21,9 +21,8 @@
         {% for key, label in POT_KINDS.items() %}<option value="{{ key }}" {% if values.kind == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
       </select>
     </label>
-    <label>Provider <span class="opt">(optional)</span>
-      <input name="provider" value="{{ values.provider }}" maxlength="120" placeholder="e.g. Monzo, Tandem, Trading 212">
-      <span class="hint">Shown at the top of the pot's tile</span>
+    <label>Provider
+      {{ provider_picker('provider', values.provider, 'e.g. Monzo') }}
     </label>
   </div>
 
@@ -59,3 +58,5 @@
   </div>
 </form>
 {% endblock %}
+
+{% block scripts %}{{ provider_picker_assets() }}{% endblock %}

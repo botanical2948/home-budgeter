@@ -248,3 +248,18 @@ h1 .chip { vertical-align: middle; font-size: 0.8rem; }
 .provider-logo { width: 24px; height: 24px; max-width: 24px; object-fit: contain; flex: none; border-radius: 5px; }
 .provider-logo--inline { width: 16px; height: 16px; max-width: 16px; border-radius: 3px; vertical-align: -3px; }
 .pot-new-card { min-height: 140px; }
+
+/* Provider picker (picker.js) */
+.picker { position: relative; display: block; margin-top: 0.3rem; }
+.picker > input { margin: 0; }
+.picker.has-logo > input { padding-left: 2rem; }
+.picker-logo { position: absolute; left: 0.6rem; top: 50%; transform: translateY(-50%); pointer-events: none; }
+.picker-list { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 0.25rem;
+  list-style: none; max-height: 18rem; overflow-y: auto; background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12); }
+.picker-list li { display: flex; align-items: center; gap: 0.55rem; padding: 0.4rem 0.5rem; border-radius: 6px;
+  cursor: pointer; font-weight: 450; }
+.picker-list li.active, .picker-list li:hover { background: var(--surface-2); }
+.picker-list .provider-logo--inline { vertical-align: 0; }
+.picker-blank { width: 16px; height: 16px; flex: none; }
+.picker-empty { color: var(--text-secondary); cursor: default; }

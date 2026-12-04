@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import errors_box, money_input %}
+{% from "_macros.html" import errors_box, money_input, provider_picker, provider_picker_assets %}
 {% set nav = 'debts' %}
 {% block title %}{{ 'Edit ' ~ debt.name if debt else 'New debt' }}{% endblock %}
 {% block content %}
@@ -22,7 +22,7 @@
       </select>
     </label>
     <label>Lender <span class="opt">(optional)</span>
-      <input name="lender" value="{{ values.lender }}" maxlength="120" placeholder="e.g. Barclaycard">
+      {{ provider_picker('lender', values.lender, 'e.g. Barclaycard') }}
     </label>
   </div>
   <div class="row">
@@ -86,3 +86,5 @@
   </div>
 </form>
 {% endblock %}
+
+{% block scripts %}{{ provider_picker_assets() }}{% endblock %}

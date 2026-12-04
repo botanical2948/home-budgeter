@@ -9,7 +9,7 @@ A local app for tracking financial goals, savings accounts, and debts.
 - **Goals:** set a target, date and priority, fund it from one or more pots, and see whether you're
   on track.
 - **Pots:** log balances over time to track what's in each one and your net worth.
-- **Accounts:** Monzo pots, savings accounts, ISAs, investment accounts and pensions, owned by one
+- **Accounts:** Savings accounts, ISAs, investment accounts and pensions, owned by one
   person or shared.
 - **Debts:** track what you owe, set pots aside to pay it off, and see when it should be cleared.
 

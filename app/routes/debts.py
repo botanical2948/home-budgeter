@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from .. import providers
 from ..db import SessionDep
 from ..forms import datetime_input, parse_date, parse_recorded_at, redirect, text
 from ..models import DEBT_KINDS, Debt, DebtPot, DebtUpdate, Person, Pot, now
@@ -125,6 +126,9 @@ def _parse(form, session: Session, debt: Debt | None):
         errors.append(f"There's already a debt called '{values['name']}'")
     if values["kind"] not in DEBT_KINDS:
         errors.append("Choose a debt type")
+    values["lender"] = providers.parse(
+        values["lender"], debt.lender if debt else None, "Lender", errors
+    )
     until = parse_date(values["interest_free_until"], "0% until", errors, required=False)
     dates = {
         "ends_on": parse_date(values["ends_on"], "End date", errors, required=False),

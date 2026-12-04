@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from .. import providers
 from ..db import SessionDep
 from ..forms import datetime_input, parse_recorded_at, redirect, text
 from ..models import KIND_SECTIONS, KIND_SLOTS, POT_KINDS, GoalPot, Person, Pot, PotUpdate
@@ -129,6 +130,9 @@ def _parse(form, session: Session, pot: Pot | None):
         errors.append(f"There's already a pot called '{values['name']}'")
     if values["kind"] not in POT_KINDS:
         errors.append("Choose a pot type")
+    values["provider"] = providers.parse(
+        values["provider"], pot.provider if pot else None, "Provider", errors
+    )
 
     opening = None
     opening_at = None
