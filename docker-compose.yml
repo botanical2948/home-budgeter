@@ -1,0 +1,14 @@
+name: home-budgeter
+
+services:
+  app:
+    build: .
+    # Run as your own user so the data folder stays writable. Linux: `export UID GID=$(id -g)` first
+    # if your ID isn't 1000 (check with `id -u`).
+    user: "${UID:-1000}:${GID:-1000}"
+    ports:
+      # Bound to this machine only: the app has no login, so don't expose it to the network.
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./data:/data   # database and backups live here, on your machine
+    restart: unless-stopped

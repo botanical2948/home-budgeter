@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_box, money_input %}
+{% set nav = 'pots' %}
+{% block title %}{{ 'Edit ' ~ pot.name if pot else 'New pot' }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="muted small"><a href="/pots">Pots</a> /{% if pot %} <a href="/pots/{{ pot.id }}">{{ pot.name }}</a> /{% endif %}</p>
+    <h1>{{ 'Edit pot' if pot else 'New pot' }}</h1>
+  </div>
+</div>
+
+<form class="stack card" method="post">
+  {{ errors_box(errors) }}
+  <label>Name
+    <input name="name" value="{{ values.name }}" required maxlength="120" placeholder="e.g. Easy Access Saver" autofocus>
+  </label>
+  <div class="row">
+    <label>Type
+      <select name="kind">
+        {% for key, label in POT_KINDS.items() %}<option value="{{ key }}" {% if values.kind == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Provider <span class="opt">(optional)</span>
+      <input name="provider" value="{{ values.provider }}" maxlength="120" placeholder="e.g. Monzo, Tandem, Trading 212">
+      <span class="hint">Shown at the top of the pot's tile</span>
+    </label>
+  </div>
+
+  <fieldset>
+    <legend>Owners</legend>
+    {% for person in people %}
+      <label class="checkbox"><input type="checkbox" name="owner" value="{{ person.id }}" {% if person.id in values.owners %}checked{% endif %}> {{ person.name }}</label>
+    {% else %}
+      <p class="muted small" style="margin:0">No people yet. <a href="/people">Add people</a> to record who owns this pot (you can do it later).</p>
+    {% endfor %}
+  </fieldset>
+
+  {% if not pot %}
+  <fieldset>
+    <legend>Current balance <span class="opt">(optional)</span></legend>
+    <div class="row">
+      <label>Balance
+        {{ money_input('opening', values.opening) }}
+      </label>
+      <label>As of
+        <input type="datetime-local" name="opening_at" value="{{ values.opening_at or now_input }}">
+      </label>
+    </div>
+  </fieldset>
+  {% endif %}
+
+  <label>Notes <span class="opt">(optional)</span>
+    <textarea name="notes" rows="3">{{ values.notes }}</textarea>
+  </label>
+  <div class="actions">
+    <button class="button--primary" type="submit">{{ 'Save changes' if pot else 'Create pot' }}</button>
+    <a class="button" href="{{ '/pots/' ~ pot.id if pot else '/pots' }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

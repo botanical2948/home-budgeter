@@ -1,0 +1,612 @@
+import datetime as dt
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import create_app
+
+
+@pytest.fixture
+def client(tmp_path):
+    app = create_app(f"sqlite:///{tmp_path / 'test.db'}", backup=False)
+    with TestClient(app, base_url="http://localhost") as c:
+        yield c
+
+
+def _id_from(response, prefix):
+    return int(response.headers["location"].removeprefix(prefix))
+
+
+def test_full_flow(client):
+    assert client.get("/").status_code == 200
+
+    assert client.post("/people", data={"name": "Me"}, follow_redirects=False).status_code == 303
+    client.post("/people", data={"name": "Partner"})
+    assert client.post("/people", data={"name": "Me"}).status_code == 400  # duplicate
+
+    r = client.post(
+        "/pots/new",
+        data={
+            "name": "Saver",
+            "kind": "savings",
+            "owner": ["1", "2"],
+            "opening": "1,000",
+            "opening_at": "2026-01-01T09:00",
+        },
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    saver = _id_from(r, "/pots/")
+    r = client.post(
+        "/pots/new",
+        data={"name": "ISA", "kind": "investment", "owner": "1"},
+        follow_redirects=False,
+    )
+    isa = _id_from(r, "/pots/")
+
+    # Batch log: blank boxes are skipped.
+    r = client.post(
+        "/updates/new",
+        data={"recorded_at": "2026-02-01T09:00", f"bal_{saver}": "1500", f"bal_{isa}": ""},
+        follow_redirects=False,
+    )
+    assert r.headers["location"] == "/updates/new?saved=1"
+    client.post("/updates/new", data={"recorded_at": "2026-02-01T10:00", f"bal_{isa}": "10000"})
+
+    r = client.post(
+        "/goals/new",
+        data={
+            "name": "House",
+            "target": "20000",
+            "start_date": "2026-01-01",
+            "target_date": "2028-01-01",
+            "pot": [str(saver), str(isa)],
+        },
+        follow_redirects=False,
+    )
+    assert r.status_code == 303, r.text
+    house = _id_from(r, "/goals/")
+
+    # The ISA also funds a small goal: it's filled first and the rest goes to the house.
+    r = client.post(
+        "/goals/new",
+        data={"name": "Retire", "target": "1000", "start_date": "2026-01-01", "pot": str(isa)},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    retire = _id_from(r, "/goals/")
+
+    page = client.get(f"/goals/{house}")
+    assert page.status_code == 200
+    assert "£10,500" in page.text  # 1,500 saver + 9,000 of the ISA
+    assert "1 other goal" in page.text
+    assert 'id="goal-chart"' in page.text
+    assert "Reached" in client.get(f"/goals/{retire}").text
+
+    dash = client.get("/")
+    assert "House" in dash.text and "Retire" in dash.text and "£11,500" in dash.text
+
+    pot_page = client.get(f"/pots/{isa}")
+    assert pot_page.status_code == 200
+    assert "£9,000.00" in pot_page.text and "£1,000.00" in pot_page.text
+    assert "90%" in pot_page.text and "10%" in pot_page.text
+
+    # Unlinking the ISA from the house goal hands Retire only what it needs.
+    r = client.post(
+        f"/goals/{house}/edit",
+        data={"name": "House", "target": "20000", "start_date": "2026-01-01", "pot": str(saver)},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    assert "£9,000 not needed by any goal" in client.get(f"/pots/{isa}").text
+
+    csv = client.get("/export/updates.csv")
+    assert csv.status_code == 200
+    assert csv.text.count("\n") == 4  # header + 3 updates
+
+
+def test_edit_and_soft_delete_update(client):
+    r = client.post(
+        "/pots/new",
+        data={"name": "Saver", "kind": "savings", "opening": "100"},
+        follow_redirects=False,
+    )
+    pot = _id_from(r, "/pots/")
+    client.post(f"/pots/{pot}/updates", data={"balance": "200", "recorded_at": "2026-01-05T10:00"})
+    page = client.get(f"/pots/{pot}")
+    assert "£200.00" in page.text
+
+    edit = client.get("/updates/2/edit")
+    assert edit.status_code == 200
+    client.post(
+        "/updates/2/edit",
+        data={"balance": "250", "recorded_at": "2026-01-05T10:00", "note": "fixed typo"},
+    )
+    assert "fixed typo" in client.get(f"/pots/{pot}").text
+    # The edit is a new entry (3); the old one (2) is kept but hidden.
+    assert client.get("/updates/2/edit").status_code == 404
+
+    client.post("/updates/3/delete")
+    assert "£250.00" not in client.get(f"/pots/{pot}").text
+    assert client.get("/updates/3/edit").status_code == 404
+
+
+def test_edits_keep_history(client):
+    import sqlite3
+
+    r = client.post(
+        "/pots/new",
+        data={"name": "Saver", "kind": "savings", "opening": "100"},
+        follow_redirects=False,
+    )
+    pot = _id_from(r, "/pots/")
+    client.post(f"/pots/{pot}/updates", data={"balance": "1200", "recorded_at": "2026-01-05T10:00"})
+    first = client.get("/updates/2/edit").text
+    assert "Earlier versions" not in first
+
+    r = client.post(
+        "/updates/2/edit",
+        data={"balance": "12000", "recorded_at": "2026-01-05T10:00", "note": "oops"},
+        follow_redirects=False,
+    )
+    assert r.headers["location"] == f"/pots/{pot}"
+    client.post("/updates/3/edit", data={"balance": "1250", "recorded_at": "2026-01-05T10:00"})
+
+    page = client.get(f"/pots/{pot}").text
+    assert "£1,250.00" in page and "£12,000.00" not in page and ">edited<" in page
+    edit = client.get("/updates/4/edit").text
+    assert "Earlier versions" in edit and "last edited" in edit
+    assert edit.index("£12,000.00") < edit.index("£1,200.00")  # newest first
+
+    # Saving without changing anything doesn't make another version.
+    client.post("/updates/4/edit", data={"balance": "1250", "recorded_at": "2026-01-05T10:00"})
+    assert client.get("/updates/4/edit").status_code == 200
+
+    # Only the current version is exported.
+    csv = client.get("/export/updates.csv").text
+    assert "1250.00" in csv and "12000.00" not in csv and "1200.00" not in csv
+
+    db = client.app.state.SessionLocal.kw["bind"].url.database
+    con = sqlite3.connect(db)
+    rows = con.execute(
+        "select id, balance_pence, replaces_id, deleted_at is not null from pot_updates"
+    ).fetchall()
+    assert rows == [
+        (1, 10000, None, 0),
+        (2, 120000, None, 1),
+        (3, 1200000, 2, 1),
+        (4, 125000, 3, 0),
+    ]
+
+
+def test_priority_decides_who_is_filled_first(client):
+    r = client.post(
+        "/pots/new",
+        data={"name": "Saver", "kind": "savings", "opening": "8000"},
+        follow_redirects=False,
+    )
+    saver = _id_from(r, "/pots/")
+    base = {"start_date": "2026-01-01", "pot": str(saver)}
+    r = client.post(
+        "/goals/new",
+        data={**base, "name": "Holiday", "target": "3000", "priority": "3"},
+        follow_redirects=False,
+    )
+    holiday = _id_from(r, "/goals/")
+    r = client.post(
+        "/goals/new",
+        data={**base, "name": "Emergency", "target": "10000", "priority": "1"},
+        follow_redirects=False,
+    )
+    emergency = _id_from(r, "/goals/")
+    assert "£8,000" in client.get(f"/goals/{emergency}").text
+    assert "Nice to have" in client.get(f"/goals/{holiday}").text
+    pot_page = client.get(f"/pots/{saver}").text
+    assert pot_page.index("Emergency") < pot_page.index("Holiday")  # listed by priority
+    r = client.post("/goals/new", data={**base, "name": "X", "target": "1", "priority": "9"})
+    assert r.status_code == 400 and "Choose a priority" in r.text
+
+
+def test_validation_errors(client):
+    r = client.post("/pots/new", data={"name": "", "kind": "nope"})
+    assert r.status_code == 400 and "Name is required" in r.text
+    r = client.post("/pots/new", data={"name": "P", "kind": "savings"}, follow_redirects=False)
+    pot = _id_from(r, "/pots/")
+    future = (dt.datetime.now() + dt.timedelta(days=3)).strftime("%Y-%m-%dT%H:%M")
+    r = client.post(f"/pots/{pot}/updates", data={"balance": "abc", "recorded_at": future})
+    assert r.status_code == 400 and "valid amount" in r.text and "future" in r.text
+    r = client.post(
+        "/goals/new",
+        data={"name": "G", "target": "0", "start_date": "2026-02-01", "target_date": "2026-01-01"},
+    )
+    assert r.status_code == 400 and "more than £0" in r.text and "after the start" in r.text
+    assert client.post("/updates/new", data={}).status_code == 400
+
+
+def test_demo_seed(tmp_path):
+    from app.seed import create_demo_db
+
+    url = create_demo_db(tmp_path / "demo.db")
+    with TestClient(create_app(url, backup=False), base_url="http://localhost") as c:
+        dash = c.get("/")
+        assert dash.status_code == 200 and "House deposit" in dash.text
+        for goal_id in range(1, 5):
+            assert c.get(f"/goals/{goal_id}").status_code == 200
+        for pot_id in range(1, 7):
+            assert c.get(f"/pots/{pot_id}").status_code == 200
+        for debt_id in (1, 2):
+            assert c.get(f"/debts/{debt_id}").status_code == 200
+        assert "0% credit card" in dash.text and "Car loan" in dash.text
+        assert c.get("/debts").status_code == 200
+        assert c.get("/updates/new").status_code == 200
+        assert c.get("/pots").status_code == 200
+        assert c.get("/people").status_code == 200
+
+
+def test_pots_page_is_sectioned_by_type(client):
+    for name, kind, provider in [
+        ("Holiday", "monzo_pot", "Monzo"),
+        ("Easy access", "savings", "Tandem"),
+        ("Cash ISA", "isa", "Plum"),
+        ("GIA", "investment", "Trading 212"),
+        ("SIPP", "pension", "AJ Bell"),
+    ]:
+        client.post("/pots/new", data={"name": name, "kind": kind, "provider": provider})
+    page = client.get("/pots").text
+    assert "Accounts that hold money" not in page
+    m, s, isa, i, p = (
+        page.index(t)
+        for t in (
+            "Monzo saving pots",
+            "Savings accounts",
+            "ISAs",
+            "Investment accounts",
+            "Pensions",
+        )
+    )
+    assert m < page.index("Holiday") < s < page.index("Easy access") < isa
+    assert isa < page.index("Cash ISA") < i < page.index("GIA") < p < page.index("SIPP")
+    for slot in (8, 6, 7, 1, 2):
+        assert f"pot-card--slot-{slot}" in page
+    assert page.index("Easy access") < page.index("Tandem")  # provider sits top right
+    assert 'value="monzo_pot" selected' in client.get("/pots/new?kind=monzo_pot").text
+    assert 'value="pension" selected' in client.get("/pots/new?kind=pension").text
+
+
+def test_net_worth_split_includes_isa_and_pension():
+    from app.models import Pot
+    from app.services.views import PotSummary, balance_by_kind
+
+    def summary(kind, pence):
+        return PotSummary(Pot(name=kind, kind=kind), [], pence, None, None)
+
+    split = balance_by_kind([summary("savings", 100), summary("isa", 300), summary("pension", 600)])
+    assert [(s["label"], s["share_label"]) for s in split] == [
+        ("Savings accounts", "10%"),
+        ("ISAs", "30%"),
+        ("Pensions", "60%"),
+    ]
+
+
+def test_pot_type_migration(tmp_path):
+    import sqlite3
+
+    from alembic import command
+    from alembic.config import Config
+
+    from app.db import MIGRATIONS_DIR, make_engine, run_migrations
+
+    engine = make_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    cfg = Config()
+    cfg.set_main_option("script_location", str(MIGRATIONS_DIR))
+    with engine.begin() as conn:
+        cfg.attributes["connection"] = conn
+        command.upgrade(cfg, "0003")
+        conn.exec_driver_sql(
+            "INSERT INTO pots (name, kind, provider, archived, created_at) VALUES "
+            "('a', 'savings', ' monzo ', 0, '2026-01-01'),"
+            "('b', 'savings', 'Tandem', 0, '2026-01-01'),"
+            "('c', 'pension', 'X', 0, '2026-01-01'), ('d', 'cash', NULL, 0, '2026-01-01')"
+        )
+    run_migrations(engine)
+    con = sqlite3.connect(tmp_path / "old.db")
+    kinds = dict(con.execute("select name, kind from pots"))
+    assert kinds == {"a": "monzo_pot", "b": "savings", "c": "investment", "d": "savings"}
+
+
+def _debt_setup(client):
+    """A £3,000 0% card, with a pot holding £1,000 set aside for it that also funds a goal."""
+    pot = _id_from(
+        client.post(
+            "/pots/new",
+            data={
+                "name": "Card pot",
+                "kind": "monzo_pot",
+                "opening": "1000",
+                "opening_at": "2026-01-01T09:00",
+            },
+            follow_redirects=False,
+        ),
+        "/pots/",
+    )
+    goal = _id_from(
+        client.post(
+            "/goals/new",
+            data={
+                "name": "Treat",
+                "target": "5000",
+                "priority": "1",
+                "pot": str(pot),
+                "start_date": "2026-01-01",
+            },
+            follow_redirects=False,
+        ),
+        "/goals/",
+    )
+    r = client.post(
+        "/debts/new",
+        data={
+            "name": "Card",
+            "kind": "credit_card",
+            "pot": str(pot),
+            "opening": "3000",
+            "opening_at": "2026-01-01T09:00",
+            "interest_free_until": "2099-01-01",
+        },
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    return pot, goal, _id_from(r, "/debts/")
+
+
+def test_debt_reserves_its_pot_and_lowers_net_worth(client):
+    pot, goal, debt = _debt_setup(client)
+    dash = client.get("/").text
+    assert "−£2,000" in dash or "-£2,000" in dash  # net worth: £1,000 in pots − £3,000 owed
+    assert "£1,000 in pots − £3,000 owed on debts" in dash
+    detail = client.get(f"/debts/{debt}").text
+    assert "£2,000" in detail  # true debt
+    # The goal can't count money set aside for the debt.
+    assert "£0" in client.get(f"/goals/{goal}").text
+    assert "Covers Card" in client.get("/pots").text
+    assert "Set aside for" in client.get(f"/pots/{pot}").text
+
+    # Once the pot holds more than is owed, the rest flows to the goal.
+    client.post(
+        "/updates/new",
+        data={"recorded_at": "2026-02-01T09:00", f"bal_{pot}": "4000", f"debt_{debt}": "2500"},
+    )
+    goal_page = client.get(f"/goals/{goal}").text
+    assert "£1,500" in goal_page
+    assert "Covered by savings" in client.get(f"/debts/{debt}").text
+
+
+def test_debt_validation(client):
+    pot, _, debt = _debt_setup(client)
+    r = client.post("/debts/new", data={"name": "Card", "kind": "credit_card"})
+    assert r.status_code == 400 and "already a debt called" in r.text
+    r = client.post("/debts/new", data={"name": "Other", "kind": "loan", "pot": str(pot)})
+    assert r.status_code == 400 and "already set aside for Card" in r.text
+    r = client.post(
+        "/debts/new",
+        data={"name": "Neg", "kind": "loan", "opening": "-5", "opening_at": "2026-01-01T09:00"},
+    )
+    assert r.status_code == 400 and "positive amount" in r.text
+    # Editing the debt keeps its own pot without complaint.
+    r = client.post(
+        f"/debts/{debt}/edit",
+        data={"name": "Card", "kind": "credit_card", "pot": str(pot)},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+
+
+def test_debt_updates_edit_and_delete(client):
+    _, _, debt = _debt_setup(client)
+    r = client.post(
+        f"/debts/{debt}/updates",
+        data={"balance": "2800", "recorded_at": "2026-02-01T09:00"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    assert "£2,800.00" in client.get(f"/debts/{debt}").text
+    assert client.get("/debt-updates/2/edit").status_code == 200
+    client.post("/debt-updates/2/edit", data={"balance": "2700", "recorded_at": "2026-02-01T09:00"})
+    assert "£2,700.00" in client.get(f"/debts/{debt}").text
+    edit = client.get("/debt-updates/3/edit").text
+    assert "Earlier versions" in edit and "£2,800.00" in edit
+    client.post("/debt-updates/3/delete")
+    assert "£2,700.00" not in client.get(f"/debts/{debt}").text
+    assert client.get("/debt-updates/3/edit").status_code == 404
+    csv = client.get("/export/updates.csv").text
+    assert "Debt,Card,Credit card" in csv
+
+
+# ---------------------------------------------------------------- cross-site protection
+
+
+def test_post_from_another_site_is_blocked(client):
+    r = client.post("/people", data={"name": "Mallory"}, headers={"Origin": "https://evil.example"})
+    assert r.status_code == 403
+    r = client.post(
+        "/people", data={"name": "Mallory"}, headers={"Referer": "https://evil.example/page"}
+    )
+    assert r.status_code == 403
+    r = client.post("/people", data={"name": "Mallory"}, headers={"Sec-Fetch-Site": "cross-site"})
+    assert r.status_code == 403
+    r = client.post("/people", data={"name": "Mallory"}, headers={"Origin": "null"})
+    assert r.status_code == 403
+    assert "Mallory" not in client.get("/people").text
+
+
+def test_post_from_own_pages_is_allowed(client):
+    r = client.post(
+        "/people",
+        data={"name": "Me"},
+        headers={"Origin": "http://localhost", "Sec-Fetch-Site": "same-origin"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    r = client.post(
+        "/people",
+        data={"name": "Partner"},
+        headers={"Referer": "http://localhost/people"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    # No Origin or Referer at all: not a browser page, so allowed.
+    assert client.post("/people", data={"name": "Third"}, follow_redirects=False).status_code == 303
+
+
+def test_unknown_host_is_rejected(tmp_path):
+    app = create_app(f"sqlite:///{tmp_path / 'test.db'}", backup=False)
+    with TestClient(app, base_url="http://rebind.example") as c:
+        assert c.get("/").status_code == 400
+    extra = create_app(
+        f"sqlite:///{tmp_path / 'test.db'}", backup=False, allowed_hosts=["mypc.local"]
+    )
+    with TestClient(extra, base_url="http://mypc.local:8000") as c:
+        assert c.get("/").status_code == 200
+
+
+def test_update_history_migration(tmp_path):
+    import sqlite3
+
+    from alembic import command
+    from alembic.config import Config
+
+    from app.db import MIGRATIONS_DIR, make_engine, run_migrations
+
+    engine = make_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    cfg = Config()
+    cfg.set_main_option("script_location", str(MIGRATIONS_DIR))
+    with engine.begin() as conn:
+        cfg.attributes["connection"] = conn
+        command.upgrade(cfg, "0005")
+        conn.exec_driver_sql(
+            "INSERT INTO pots (name, kind, archived, created_at) "
+            "VALUES ('a', 'savings', 0, '2026-01-01')"
+        )
+        conn.exec_driver_sql(
+            "INSERT INTO pot_updates (pot_id, balance_pence, recorded_at, created_at) "
+            "VALUES (1, 500, '2026-01-01 09:00:00', '2026-01-01 09:00:00')"
+        )
+    run_migrations(engine)
+    engine.dispose()
+    con = sqlite3.connect(tmp_path / "old.db")
+    assert con.execute("select balance_pence, replaces_id from pot_updates").fetchall() == [
+        (500, None)
+    ]
+    for table in ("pot_updates", "debt_updates"):
+        assert "replaces_id" in [r[1] for r in con.execute(f"pragma table_info({table})")]
+
+
+# ---------------------------------------------------------------- logging balances
+
+
+def test_unusual_balances_need_confirming(client):
+    r = client.post(
+        "/pots/new",
+        data={
+            "name": "Saver",
+            "kind": "savings",
+            "opening": "1200",
+            "opening_at": "2026-01-01T09:00",
+        },
+        follow_redirects=False,
+    )
+    pot = _id_from(r, "/pots/")
+    debt = _id_from(
+        client.post(
+            "/debts/new", data={"name": "Card", "kind": "credit_card"}, follow_redirects=False
+        ),
+        "/debts/",
+    )
+    client.post(
+        f"/debts/{debt}/updates", data={"balance": "500", "recorded_at": "2026-01-01T09:00"}
+    )
+
+    page = client.get("/updates/new").text
+    assert 'data-last="120000"' in page and "data-same" in page and "/static/log.js" in page
+
+    form = {"recorded_at": "2026-02-01T09:00", f"bal_{pot}": "12000", f"debt_{debt}": "0"}
+    r = client.post("/updates/new", data=form)
+    assert r.status_code == 400
+    assert "is 10× the last balance of £1,200.00" in r.text
+    assert "1 balance looks unusual" in r.text  # the debt going to £0 is fine
+    assert 'value="12000"' in r.text  # what was typed is kept
+    assert "£12,000.00" not in client.get(f"/pots/{pot}").text  # nothing saved yet
+
+    r = client.post("/updates/new", data={**form, "confirm_unusual": "1"}, follow_redirects=False)
+    assert r.headers["location"] == "/updates/new?saved=2"
+    assert "£12,000.00" in client.get(f"/pots/{pot}").text
+
+    # A normal change saves straight away.
+    r = client.post(
+        "/updates/new",
+        data={"recorded_at": "2026-02-02T09:00", f"bal_{pot}": "12100"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+
+
+def test_dashboard_reminds_about_stale_balances(client):
+    old = (dt.datetime.now() - dt.timedelta(days=40)).strftime("%Y-%m-%dT%H:%M")
+    client.post(
+        "/pots/new", data={"name": "Old pot", "kind": "savings", "opening": "10", "opening_at": old}
+    )
+    client.post("/pots/new", data={"name": "Fresh pot", "kind": "savings", "opening": "10"})
+    client.post("/debts/new", data={"name": "Card", "kind": "credit_card"})
+    page = client.get("/").text
+    assert "Time to log balances" in page
+    assert "1 pot and 1 debt" in page and "(Old pot, Card)" in page
+
+    client.post("/updates/new", data={"bal_1": "10", "debt_1": "100"})
+    assert "Time to log balances" not in client.get("/").text
+
+
+def test_goals_and_debts_are_added_from_their_own_pages(client):
+    client.post("/pots/new", data={"name": "Saver", "kind": "savings", "opening": "100"})
+    client.post("/goals/new", data={"name": "Car", "target": "500", "start_date": "2026-01-01"})
+    dash = client.get("/").text
+    assert "Car" in dash
+    assert "/goals/new" not in dash and "/debts/new" not in dash
+
+    page = client.get("/goals").text
+    assert "Car" in page and 'href="/goals/new"' in page
+
+    r = client.post("/goals/1/archive", follow_redirects=False)
+    assert r.headers["location"] == "/goals"
+    assert "Archived goals" in client.get("/goals").text
+    assert "Archived goals" not in client.get("/pots").text
+
+
+def test_provider_logos(client):
+    from app.web import provider_logo
+
+    assert provider_logo("Monzo") == "/static/logos/monzo.svg"
+    assert provider_logo("Trading 212") == "/static/logos/trading212.png"
+    assert provider_logo("tandem") == "/static/logos/tandem.png"
+    assert provider_logo("Scottish Widows") == "/static/logos/scottishwidows.png"
+    for name in ("M&S", "M&S Bank", "Marks & Spencer", "marks and spencer"):
+        assert provider_logo(name) == "/static/logos/ms.png"
+    assert provider_logo("Plum") is None and provider_logo(None) is None
+
+    client.post("/debts/new", data={"name": "Card", "kind": "credit_card", "lender": "M&S Bank"})
+    assert 'src="/static/logos/ms.png"' in client.get("/debts").text
+    assert 'src="/static/logos/ms.png"' in client.get("/debts/1").text
+
+    client.post("/pots/new", data={"name": "Holiday", "kind": "monzo_pot", "provider": "Monzo"})
+    client.post("/pots/new", data={"name": "Other", "kind": "savings", "provider": "Plum"})
+    page = client.get("/pots").text
+    assert 'src="/static/logos/monzo.svg" width="24" height="24" alt="Monzo"' in page
+    assert '<span class="pot-provider">Plum</span>' in page  # no logo: the name is shown
+    assert client.get("/static/logos/trading212.png").status_code == 200
+
+
+def test_debt_tile_has_logo_and_no_needs_data_badge(client):
+    client.post("/debts/new", data={"name": "Card", "kind": "credit_card", "lender": "M&S Bank"})
+    tiles = client.get("/debts").text
+    assert '<img class="provider-logo" src="/static/logos/ms.png"' in tiles
+    assert "Needs more updates" not in tiles
+    assert "Needs more updates" in client.get("/debts/1").text  # still on the debt's own page

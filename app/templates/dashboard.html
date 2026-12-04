@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% from "_macros.html" import owner_chips, freshness, debt_tile, goal_tile %}
+{% set nav = 'dashboard' %}
+{% block content %}
+
+{% if not pots %}
+<section class="card">
+  <h1>Welcome</h1>
+  <p class="muted">Three steps to get going:</p>
+  <ol>
+    <li><a href="/people">Add the people</a> who own pots (e.g. you and a partner).</li>
+    <li><a href="/pots/new">Add your pots</a> (savings, ISAs, pensions) with a starting balance.</li>
+    <li><a href="/goals/new">Create goals</a> and choose which pots fund them. Pots shared between goals are split automatically, highest priority first.</li>
+  </ol>
+  <p class="muted small">Want to look around first? Run <code>uv run home-budgeter serve --demo</code> to see the app with sample data.</p>
+</section>
+{% else %}
+
+{% set stale = stale_pots + stale_debts %}
+{% if stale %}
+<div class="notice notice--warning reminder" role="status">
+  <span><strong>Time to log balances:</strong>
+  {% if stale_pots %}{{ stale_pots | length }} pot{{ 's' if stale_pots | length != 1 }}{% endif %}{% if stale_pots and stale_debts %} and {% endif %}{% if stale_debts %}{{ stale_debts | length }} debt{{ 's' if stale_debts | length != 1 }}{% endif %}
+  {{ "haven't" if stale | length != 1 else "hasn't" }} been updated in over a month
+  <span class="muted">({{ stale | join(', ') }})</span>.</span>
+  <a class="button button--primary" href="/updates/new">Log balances</a>
+</div>
+{% endif %}
+
+<section class="card">
+  <div class="hero-label">Net worth</div>
+  <div class="hero-value">{{ (assets - owed) | gbp0 }}</div>
+  {% if owed %}<div class="muted small">{{ assets | gbp0 }} in pots − {{ owed | gbp0 }} owed on debts</div>{% endif %}
+  {% if by_kind %}
+  <div class="segbar" role="img"
+       aria-label="Split by pot type: {% for s in by_kind %}{{ s.label }} {{ s.pence | gbp0 }} ({{ s.share_label }}){% if not loop.last %}, {% endif %}{% endfor %}">
+    {% for s in by_kind %}
+    <div class="seg slot-{{ s.slot }}" style="flex: {{ s.pence }} 1 0"
+         title="{{ s.label }}: {{ s.pence | gbp0 }} ({{ s.share_label }})">{% if s.share >= 0.1 %}{{ s.share_label }}{% endif %}</div>
+    {% endfor %}
+  </div>
+  <ul class="legend">
+    {% for s in by_kind %}
+    <li><span class="swatch slot-{{ s.slot }}"></span><span class="label">{{ s.label }}</span> {{ s.pence | gbp0 }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+
+{% if goals %}
+<section>
+  <div class="section-head">
+    <h2>Goals</h2>
+  </div>
+  <div class="goal-grid">
+    {% for g in goals %}{{ goal_tile(g) }}{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if debts %}
+<section>
+  <div class="section-head">
+    <h2>Debts</h2>
+  </div>
+  <div class="goal-grid">
+    {% for v in debts %}{{ debt_tile(v) }}{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="section-head">
+    <h2>Pots</h2>
+    <div class="actions">
+      <a class="button button--primary" href="/updates/new">Log balances</a>
+    </div>
+  </div>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Pot</th><th>Type</th><th>Owners</th><th class="num">Balance</th><th>Last updated</th></tr></thead>
+    <tbody>
+    {% for s in pots %}
+      <tr>
+        <td><a href="/pots/{{ s.pot.id }}">{{ s.pot.name }}</a></td>
+        <td class="muted">{{ s.pot.kind_label }}</td>
+        <td>{{ owner_chips(s.pot) }}</td>
+        <td class="num">{{ s.balance_pence | gbp }}</td>
+        <td>{{ freshness(s) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+
+<p class="muted small">Archived goals are on the <a href="/goals">Goals</a> page, archived pots on the <a href="/pots">Pots</a> page. <a href="/export/updates.csv">Export all updates as CSV</a>.</p>
+{% endblock %}

@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_box, money_input %}
+{% set nav = 'debts' %}
+{% block title %}{{ 'Edit ' ~ debt.name if debt else 'New debt' }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="muted small"><a href="/debts">Debts</a> /{% if debt %} <a href="/debts/{{ debt.id }}">{{ debt.name }}</a> /{% endif %}</p>
+    <h1>{{ 'Edit debt' if debt else 'New debt' }}</h1>
+  </div>
+</div>
+
+<form class="stack card" method="post">
+  {{ errors_box(errors) }}
+  <label>Name
+    <input name="name" value="{{ values.name }}" required maxlength="120" placeholder="e.g. Kitchen credit card" autofocus>
+  </label>
+  <div class="row">
+    <label>Type
+      <select name="kind">
+        {% for key, label in DEBT_KINDS.items() %}<option value="{{ key }}" {% if values.kind == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Lender <span class="opt">(optional)</span>
+      <input name="lender" value="{{ values.lender }}" maxlength="120" placeholder="e.g. Barclaycard">
+    </label>
+    <label>0% until <span class="opt">(optional)</span>
+      <input type="date" name="interest_free_until" value="{{ values.interest_free_until }}">
+      <span class="hint">When an interest-free deal ends</span>
+    </label>
+  </div>
+
+  <fieldset>
+    <legend>Money set aside for it</legend>
+    <p class="muted small" style="margin-top:0">Tick the pots you're saving into to pay this off. Their balance comes off what you owe to give the true debt, and that money no longer counts towards goals.</p>
+    {% for r in pot_rows %}
+      <label class="checkbox">
+        <input type="checkbox" name="pot" value="{{ r.pot.id }}" {% if r.checked %}checked{% endif %} {% if r.taken_by %}disabled{% endif %}>
+        {{ r.pot.name }} <span class="muted small">{{ r.pot.provider or '' }}{% if r.taken_by %} · already set aside for {{ r.taken_by }}{% endif %}</span>
+      </label>
+    {% else %}
+      <p class="muted small" style="margin:0">No pots yet.</p>
+    {% endfor %}
+  </fieldset>
+
+  <fieldset>
+    <legend>Owners</legend>
+    {% for person in people %}
+      <label class="checkbox"><input type="checkbox" name="owner" value="{{ person.id }}" {% if person.id in values.owners %}checked{% endif %}> {{ person.name }}</label>
+    {% else %}
+      <p class="muted small" style="margin:0">No people yet. <a href="/people">Add people</a> to record whose debt it is.</p>
+    {% endfor %}
+  </fieldset>
+
+  {% if not debt %}
+  <fieldset>
+    <legend>Amount owed now <span class="opt">(optional)</span></legend>
+    <div class="row">
+      <label>Owed {{ money_input('opening', values.opening) }}</label>
+      <label>As of <input type="datetime-local" name="opening_at" value="{{ values.opening_at }}"></label>
+    </div>
+  </fieldset>
+  {% endif %}
+
+  <label>Notes <span class="opt">(optional)</span>
+    <textarea name="notes" rows="3">{{ values.notes }}</textarea>
+  </label>
+  <div class="actions">
+    <button class="button--primary" type="submit">{{ 'Save changes' if debt else 'Create debt' }}</button>
+    <a class="button" href="{{ '/debts/' ~ debt.id if debt else '/debts' }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

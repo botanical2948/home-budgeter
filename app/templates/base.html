@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Dashboard{% endblock %} · Home Budgeter</title>
+  <link rel="stylesheet" href="/static/app.css?v={{ CSS_VERSION }}">
+</head>
+<body>
+  <header class="topbar">
+    <nav aria-label="Main">
+      <a class="brand" href="/">Home Budgeter</a>
+      <a href="/" {% if nav == 'dashboard' %}aria-current="page"{% endif %}>Dashboard</a>
+      <a href="/goals" {% if nav == 'goals' %}aria-current="page"{% endif %}>Goals</a>
+      <a href="/pots" {% if nav == 'pots' %}aria-current="page"{% endif %}>Pots</a>
+      <a href="/debts" {% if nav == 'debts' %}aria-current="page"{% endif %}>Debts</a>
+      <a href="/people" {% if nav == 'people' %}aria-current="page"{% endif %}>People</a>
+      <a class="button button--primary" href="/updates/new">Log balances</a>
+    </nav>
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

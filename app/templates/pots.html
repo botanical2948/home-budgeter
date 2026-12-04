@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "_macros.html" import owner_chips, freshness, provider_badge %}
+{% set nav = 'pots' %}
+{% block title %}Pots{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Pots</h1>
+  <a class="button button--primary" href="/pots/new">New pot</a>
+</div>
+
+{% for sec in sections %}
+<section>
+  <div class="section-head"><h2>{{ sec.title }}</h2>{% if sec.rows %}<span class="muted small">{{ sec.rows | sum(attribute='s.balance_pence') | gbp0 }}</span>{% endif %}</div>
+  <div class="goal-grid">
+    {% for r in sec.rows %}{% set s = r.s %}
+    <a class="card goal-card pot-card{% if sec.slot %} pot-card--slot-{{ sec.slot }}{% endif %}" href="/pots/{{ s.pot.id }}">
+      <div class="goal-card-head">
+        <h3>{{ s.pot.name }}</h3>
+        {{ provider_badge(s.pot.provider) }}
+      </div>
+      <div class="goal-amounts"><span class="big">{{ s.balance_pence | gbp0 }}</span></div>
+      {% if s.stale %}<div class="small">{{ freshness(s) }}</div>{% endif %}
+      <div class="goal-pots muted">
+        {% if r.debt or r.goals %}{% if r.debt %}Covers {{ r.debt.name }}{% if r.goals %} · {% endif %}{% endif %}{% if r.goals %}Funds {{ r.goals | join(', ') }}{% endif %}{% if s.balance_pence > r.used %} · {{ (s.balance_pence - r.used) | gbp0 }} spare{% endif %}{% else %}Not linked to a goal{% endif %}
+      </div>
+      <div>{{ owner_chips(s.pot) }}</div>
+    </a>
+    {% endfor %}
+    {% if sec.kind %}<a class="card new-card pot-new-card" href="/pots/new?kind={{ sec.kind }}">+ New pot</a>{% endif %}
+  </div>
+</section>
+{% endfor %}
+
+{% if archived %}
+<section class="card">
+  <h2 style="margin-bottom:.75rem">Archived pots</h2>
+  <table>
+    <thead><tr><th>Pot</th><th>Type</th><th class="num">Last balance</th><th>Last updated</th></tr></thead>
+    <tbody>
+    {% for r in archived %}{% set s = r.s %}
+      <tr><td><a href="/pots/{{ s.pot.id }}">{{ s.pot.name }}</a></td><td class="muted">{{ s.pot.kind_label }}</td>
+          <td class="num">{{ s.balance_pence | gbp }}</td><td class="muted">{{ s.last_day | nice_date }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

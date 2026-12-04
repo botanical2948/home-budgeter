@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "_macros.html" import goal_tile %}
+{% set nav = 'goals' %}
+{% block title %}Goals{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Goals</h1>
+  <a class="button button--primary" href="/goals/new">New goal</a>
+</div>
+
+<div class="goal-grid">
+  {% for g in goals %}{{ goal_tile(g) }}{% endfor %}
+  <a class="card new-card" href="/goals/new">+ New goal</a>
+</div>
+
+{% if archived %}
+<section class="card">
+  <h2 style="margin-bottom:.75rem">Archived goals</h2>
+  <ul>{% for g in archived %}<li><a href="/goals/{{ g.id }}">{{ g.name }}</a> <span class="muted small">target {{ g.target_pence | gbp0 }}</span></li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

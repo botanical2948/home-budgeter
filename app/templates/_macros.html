@@ -1,0 +1,147 @@
+{% macro errors_box(errors) %}
+  {% if errors %}
+  <div class="errors" role="alert">
+    <strong>Please fix the following:</strong>
+    <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+{% endmacro %}
+
+{% macro status_badge(status) %}
+  {% set s = {
+    'reached':     ('good',    '✓', 'Reached'),
+    'on_track':    ('good',    '✓', 'On track'),
+    'behind':      ('serious', '!', 'Behind'),
+    'no_deadline': ('neutral', '–', 'No deadline'),
+    'needs_data':  ('neutral', '…', 'Needs more updates'),
+  }[status] %}
+  <span class="status status--{{ s[0] }}"><span class="status-icon" aria-hidden="true">{{ s[1] }}</span>{{ s[2] }}</span>
+{% endmacro %}
+
+{% macro meter(progress, reached=false, large=false, label='Progress') %}
+  {% set pct = (progress * 100) | round(1) %}
+  <div class="meter{% if reached %} meter--reached{% endif %}{% if large %} meter--large{% endif %}"
+       role="progressbar" aria-label="{{ label }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ pct }}">
+    <span style="width: {{ pct }}%"></span>
+  </div>
+{% endmacro %}
+
+{% macro owner_chips(pot) %}
+  <span class="chips">{% for p in pot.owners %}<span class="chip">{{ p.name }}</span>{% else %}<span class="muted small">No owner</span>{% endfor %}</span>
+{% endmacro %}
+
+{% macro freshness(summary) %}
+  {% if summary.last_day is none %}
+    <span class="status status--warning"><span class="status-icon" aria-hidden="true">!</span>No balance yet</span>
+  {% elif summary.stale %}
+    <span class="status status--warning"><span class="status-icon" aria-hidden="true">!</span>{{ summary.days_since_update | ago }}</span>
+  {% else %}
+    <span class="muted">{{ summary.days_since_update | ago }}</span>
+  {% endif %}
+{% endmacro %}
+
+{% macro money_input(name, value='', placeholder='0.00', label=none, autofocus=false) %}
+  <span class="money-input"><input name="{{ name }}" value="{{ value }}" inputmode="decimal" autocomplete="off"
+    placeholder="{{ placeholder }}" {% if label %}aria-label="{{ label }}"{% endif %} {% if autofocus %}autofocus{% endif %}></span>
+{% endmacro %}
+
+{% macro debt_badge(status) %}
+  {% set s = {
+    'paid_off':     ('good',    '✓', 'Paid off'),
+    'covered':      ('good',    '✓', 'Covered by savings'),
+    'clearing':     ('good',    '✓', 'On track'),
+    'reducing':     ('good',    '↓', 'Going down'),
+    'at_risk':      ('serious', '!', "Won't clear in time"),
+    'not_reducing': ('warning', '!', 'Not going down'),
+    'needs_data':   ('neutral', '…', 'Needs more updates'),
+  }[status] %}
+  <span class="status status--{{ s[0] }}"><span class="status-icon" aria-hidden="true">{{ s[1] }}</span>{{ s[2] }}</span>
+{% endmacro %}
+
+{% macro debt_tile(v) %}
+  {% set d = v.debt %}
+  <a class="card goal-card" href="/debts/{{ d.id }}">
+    <div class="goal-card-head">
+      <div>
+        <h3>{{ d.name }}</h3>
+        <span class="muted small">{{ d.kind_label }}</span>
+        {% if v.status != 'needs_data' %}<div class="small">{{ debt_badge(v.status) }}</div>{% endif %}
+      </div>
+      {{ provider_badge(d.lender) }}
+    </div>
+    <div class="goal-amounts">
+      <span class="big">{{ v.true_pence | gbp0 }}</span>
+      <span class="muted">{% if v.links %}left to clear{% else %}owed{% endif %}</span>
+    </div>
+    {% if v.links %}
+    <div class="goal-pots muted">{{ v.owed_pence | gbp0 }} owed − {{ v.covered_pence | gbp0 }} set aside in {{ v.links | map(attribute='pot.name') | join(', ') }}</div>
+    {% endif %}
+    {{ meter(v.progress, v.status in ('paid_off', 'covered'), label=d.name ~ ' cleared') }}
+    <div class="goal-meta">
+      <span>{% if v.monthly_paydown_pence and v.monthly_paydown_pence > 0 %}▼ {{ v.monthly_paydown_pence | gbp0 }}/month{% elif v.monthly_paydown_pence and v.monthly_paydown_pence < 0 %}▲ {{ (-v.monthly_paydown_pence) | gbp0 }}/month{% else %}{{ (v.progress * 100) | round | int }}% cleared{% endif %}</span>
+      <span class="muted">{% if d.interest_free_until %}0% until {{ d.interest_free_until | nice_date }}{% elif v.clear_date %}Clear by {{ v.clear_date | nice_date }}{% endif %}</span>
+    </div>
+  </a>
+{% endmacro %}
+
+{% macro logged_line(update, first_logged) %}
+<p class="muted">Logged {{ first_logged | nice_datetime }}{% if update.replaces_id %}, last edited {{ update.created_at | nice_datetime }}{% endif %}</p>
+{% endmacro %}
+
+{% macro edit_history(history, label='Balance') %}
+{% if history %}
+<section class="card">
+  <h2 style="margin-bottom:.75rem">Earlier versions</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Changed</th><th class="num">{{ label }}</th><th>As of</th><th>Note</th></tr></thead>
+    <tbody>
+    {% for v in history %}
+      <tr>
+        <td class="muted">{{ v.deleted_at | nice_datetime }}</td>
+        <td class="num">{{ v.balance_pence | gbp }}</td>
+        <td>{{ v.recorded_at | nice_datetime }}</td>
+        <td class="muted">{{ v.note or '' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+{% endmacro %}
+
+{% macro goal_tile(g) %}
+    <a class="card goal-card" href="/goals/{{ g.goal.id }}">
+      <div class="goal-card-head">
+        <div>
+          <h3>{{ g.goal.name }}</h3>
+          <span class="chip chip--priority-{{ g.goal.priority }}">{{ g.goal.priority_label }}</span>
+        </div>
+        {{ status_badge(g.projection.status) }}
+      </div>
+      <div class="goal-amounts">
+        <span class="big">{{ g.current_pence | gbp0 }}</span>
+        <span class="muted">of {{ g.goal.target_pence | gbp0 }}</span>
+      </div>
+      {{ meter(g.progress, g.projection.status == 'reached', label=g.goal.name ~ ' progress') }}
+      <div class="goal-meta">
+        <span>{{ (g.progress * 100) | round | int }}%</span>
+        <span class="muted">{% if g.goal.target_date %}by {{ g.goal.target_date | nice_date }}{% elif g.projection.eta %}ETA {{ g.projection.eta | nice_date }}{% endif %}</span>
+      </div>
+      <div class="goal-pots muted">
+        {% for l in g.links %}{{ l.pot.name }}{% if l.shared_with %} (shared){% endif %}{% if not loop.last %} · {% endif %}{% else %}No pots linked yet{% endfor %}
+      </div>
+    </a>
+{% endmacro %}
+
+{% macro provider_badge(provider) %}
+{%- set logo = provider_logo(provider) -%}
+{%- if logo -%}<img class="provider-logo" src="{{ logo }}" width="24" height="24" alt="{{ provider }}" title="{{ provider }}">
+{%- elif provider -%}<span class="pot-provider">{{ provider }}</span>{%- endif -%}
+{% endmacro %}
+
+{% macro inline_logo(name) -%}
+{%- set logo = provider_logo(name) -%}
+{%- if logo %}<img class="provider-logo provider-logo--inline" src="{{ logo }}" width="16" height="16" alt=""> {% endif -%}
+{%- endmacro %}

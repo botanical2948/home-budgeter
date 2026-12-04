@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_box, owner_chips, freshness, money_input %}
+{% set nav = 'log' %}
+{% block title %}Log balances{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Log balances</h1>
+    <p class="muted">Type in the current balance of each pot or debt that has changed. Blank rows are skipped.</p>
+  </div>
+</div>
+
+{% if saved %}
+<div class="notice" role="status">Saved {{ saved }} balance{{ 's' if saved != 1 }}. <a href="/">Back to the dashboard</a></div>
+{% endif %}
+
+{% if rows or debt_rows %}
+<form class="card" method="post" style="display:grid;gap:1rem">
+  {{ errors_box(errors) }}
+  <div class="row" style="max-width:640px">
+    <label>As of
+      <input type="datetime-local" name="recorded_at" value="{{ recorded_at }}">
+      <span class="hint">Applies to every balance on this page</span>
+    </label>
+    <label>Note <span class="opt">(optional)</span>
+      <input name="note" maxlength="500" placeholder="e.g. after payday">
+    </label>
+  </div>
+  {% if rows %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Pot</th><th>Owners</th><th class="num">Last balance</th><th>Last updated</th><th style="width:180px">New balance</th><th></th><th class="num">Change</th></tr></thead>
+    <tbody>
+    {% for s in rows %}
+      <tr data-balance-row {% if s.last_day %}data-last="{{ s.balance_pence }}"{% endif %}>
+        <td><a href="/pots/{{ s.pot.id }}">{{ s.pot.name }}</a> <span class="muted small">{{ s.pot.kind_label }}</span></td>
+        <td>{{ owner_chips(s.pot) }}</td>
+        <td class="num">{{ s.balance_pence | gbp if s.last_day else '–' }}</td>
+        <td>{{ freshness(s) }}</td>
+        <td>{{ money_input('bal_' ~ s.pot.id, values.get(s.pot.id, ''), (s.balance_pence | pence_input) if s.last_day else '0.00', label='New balance for ' ~ s.pot.name, autofocus=loop.first) }}
+          {% if warnings.get(s.pot.id) %}<div class="warn-text small" role="alert">Check this: {{ warnings[s.pot.id] }}</div>{% endif %}</td>
+        <td>{% if s.last_day %}<button type="button" class="button--small" data-same hidden title="Fill in the last balance: it hasn't changed">Same</button>{% endif %}</td>
+        <td class="num small" data-change></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+  {% if debt_rows %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Debt</th><th>Owners</th><th class="num">Last owed</th><th>Last updated</th><th style="width:180px">Now owed</th><th></th><th class="num">Change</th></tr></thead>
+    <tbody>
+    {% for r in debt_rows %}
+      <tr data-balance-row data-debt {% if r.last_day %}data-last="{{ r.owed_pence }}"{% endif %}>
+        <td><a href="/debts/{{ r.debt.id }}">{{ r.debt.name }}</a> <span class="muted small">{{ r.debt.kind_label }}</span></td>
+        <td><span class="chips">{% for p in r.debt.owners %}<span class="chip">{{ p.name }}</span>{% else %}<span class="muted small">No owner</span>{% endfor %}</span></td>
+        <td class="num">{{ r.owed_pence | gbp if r.last_day else '–' }}</td>
+        <td>{% if r.last_day is none %}<span class="muted">Never</span>{% else %}<span class="muted">{{ r.days_since_update | ago }}</span>{% endif %}</td>
+        <td>{{ money_input('debt_' ~ r.debt.id, values.get('debt_' ~ r.debt.id, ''), (r.owed_pence | pence_input) if r.last_day else '0.00', label='Now owed on ' ~ r.debt.name, autofocus=(loop.first and not rows)) }}
+          {% if warnings.get('debt_' ~ r.debt.id) %}<div class="warn-text small" role="alert">Check this: {{ warnings['debt_' ~ r.debt.id] }}</div>{% endif %}</td>
+        <td>{% if r.last_day %}<button type="button" class="button--small" data-same hidden title="Fill in the last amount owed: it hasn't changed">Same</button>{% endif %}</td>
+        <td class="num small" data-change></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+  {% if warnings %}
+  <div class="notice notice--warning" role="alert">
+    <strong>{{ warnings | length }} balance{{ 's look' if warnings | length != 1 else ' looks' }} unusual</strong>, so nothing has been saved yet. Fix any typos, or confirm they're right.
+    <label class="checkbox"><input type="checkbox" name="confirm_unusual" value="1"> These amounts are right, save them anyway</label>
+  </div>
+  {% endif %}
+  <div class="actions">
+    <button class="button--primary" type="submit">Save balances</button>
+    <button type="button" data-fill-blanks hidden title="Fill every empty row with its last balance">Fill blank rows with last balance</button>
+  </div>
+</form>
+{% else %}
+<section class="card"><p class="muted" style="margin:0">No pots or debts yet. <a href="/pots/new">Add a pot</a> or <a href="/debts/new">a debt</a> first.</p></section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}<script src="/static/log.js"></script>{% endblock %}

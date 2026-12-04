@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_box, money_input %}
+{% set nav = 'goals' %}
+{% block title %}{{ 'Edit ' ~ goal.name if goal else 'New goal' }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="muted small"><a href="/goals">Goals</a> /{% if goal %} <a href="/goals/{{ goal.id }}">{{ goal.name }}</a> /{% endif %}</p>
+    <h1>{{ 'Edit goal' if goal else 'New goal' }}</h1>
+  </div>
+</div>
+
+<form class="stack card" method="post">
+  {{ errors_box(errors) }}
+  <label>Name
+    <input name="name" value="{{ values.name }}" required maxlength="120" placeholder="e.g. Emergency fund" autofocus>
+  </label>
+  <div class="row">
+    <label>Target amount
+      {{ money_input('target', values.target, '10000') }}
+    </label>
+    <label>Start date
+      <input type="date" name="start_date" value="{{ values.start_date }}" required>
+      <span class="hint">Where the ideal path on the chart begins</span>
+    </label>
+    <label>Target date <span class="opt">(optional)</span>
+      <input type="date" name="target_date" value="{{ values.target_date }}">
+    </label>
+  </div>
+
+  <fieldset>
+    <legend>Priority</legend>
+    <p class="muted small" style="margin-top:0">When pots are shared, higher-priority goals are filled first.</p>
+    <div class="priority-options">
+      {% for level, label in PRIORITIES.items() %}
+      <label class="checkbox"><input type="radio" name="priority" value="{{ level }}" {% if values.priority == level %}checked{% endif %}> <span class="prio-dot prio-dot--{{ level }}"></span>{{ label }}</label>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Funded by</legend>
+    <p class="muted small" style="margin-top:0">Tick each pot that counts towards this goal.</p>
+    {% if pot_rows %}
+    <table>
+      <thead><tr><th></th><th>Pot</th><th>Also funds</th></tr></thead>
+      <tbody>
+      {% for r in pot_rows %}
+        <tr>
+          <td style="width:2rem"><input type="checkbox" name="pot" value="{{ r.pot.id }}" id="pot-{{ r.pot.id }}" {% if r.checked %}checked{% endif %}></td>
+          <td><label for="pot-{{ r.pot.id }}" style="display:inline;font-weight:550">{{ r.pot.name }}</label> <span class="muted small">{{ r.pot.kind_label }}</span></td>
+          <td class="muted small">{{ r.also_funds | join(', ') or '–' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <p class="muted">You haven't added any pots yet. <a href="/pots/new">Add a pot</a> first, or save the goal and link pots later.</p>
+    {% endif %}
+  </fieldset>
+
+  <label>Notes <span class="opt">(optional)</span>
+    <textarea name="notes" rows="3">{{ values.notes }}</textarea>
+  </label>
+  <div class="actions">
+    <button class="button--primary" type="submit">{{ 'Save changes' if goal else 'Create goal' }}</button>
+    <a class="button" href="{{ '/goals/' ~ goal.id if goal else '/' }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

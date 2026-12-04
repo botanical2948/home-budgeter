@@ -1,0 +1,11 @@
+.venv
+.git
+.devcontainer
+.pytest_cache
+.ruff_cache
+__pycache__
+*.pyc
+# Never bake financial data into an image.
+data
+tests
+README.md

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_macros.html" import debt_tile %}
+{% set nav = 'debts' %}
+{% block title %}Debts{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Debts</h1>
+  <a class="button button--primary" href="/debts/new">New debt</a>
+</div>
+
+{% if debts %}
+<section class="card">
+  <div class="tiles" style="grid-template-columns: repeat(auto-fit, minmax(170px, 1fr))">
+    <div><div class="tile-label">Owed</div><div class="tile-value">{{ debts | sum(attribute='owed_pence') | gbp0 }}</div></div>
+    <div><div class="tile-label">Set aside in pots</div><div class="tile-value">{{ debts | sum(attribute='covered_pence') | gbp0 }}</div></div>
+    <div><div class="tile-label">Left to clear</div><div class="tile-value">{{ debts | sum(attribute='true_pence') | gbp0 }}</div></div>
+  </div>
+</section>
+{% endif %}
+
+<div class="goal-grid">
+  {% for v in debts %}{{ debt_tile(v) }}{% endfor %}
+  <a class="card new-card" href="/debts/new">+ New debt</a>
+</div>
+
+{% if archived %}
+<section class="card">
+  <h2 style="margin-bottom:.75rem">Archived debts</h2>
+  <ul>{% for d in archived %}<li><a href="/debts/{{ d.id }}">{{ d.name }}</a> <span class="muted small">{{ d.kind_label }}</span></li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_box %}
+{% set nav = 'people' %}
+{% block title %}People{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>People</h1>
+    <p class="muted">Who owns which pots. A joint account can have several owners.</p>
+  </div>
+</div>
+
+{{ errors_box(errors) }}
+
+<section class="card">
+  {% if people %}
+  <table>
+    <thead><tr><th>Name</th><th>Pots</th><th></th></tr></thead>
+    <tbody>
+    {% for person in people %}
+      <tr>
+        <td>
+          <form class="actions" method="post" action="/people/{{ person.id }}">
+            <input name="name" value="{{ person.name }}" maxlength="80" aria-label="Name" style="max-width:220px">
+            <button class="button--small" type="submit">Rename</button>
+          </form>
+        </td>
+        <td class="muted">{% for pot in person.pots %}<a href="/pots/{{ pot.id }}">{{ pot.name }}</a>{% if not loop.last %}, {% endif %}{% else %}None{% endfor %}</td>
+        <td class="num">
+          <form class="inline-form" method="post" action="/people/{{ person.id }}/delete"
+                onsubmit="return confirm('Remove this person? Their pots and history are kept; they are just removed as an owner.')">
+            <button class="button--small button--danger" type="submit">Remove</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="muted" style="margin-top:0">No one added yet.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2 style="margin-bottom:.75rem">Add a person</h2>
+  <form class="actions" method="post" action="/people">
+    <input name="name" maxlength="80" required placeholder="Name" aria-label="Name" style="max-width:260px">
+    <button class="button--primary" type="submit">Add</button>
+  </form>
+</section>
+{% endblock %}

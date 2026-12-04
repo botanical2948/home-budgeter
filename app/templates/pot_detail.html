@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_box, owner_chips, freshness, money_input, inline_logo %}
+{% set nav = 'pots' %}
+{% block title %}{{ pot.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="muted small"><a href="/pots">Pots</a> /</p>
+    <h1>{{ pot.name }}{% if pot.archived %} <span class="chip">Archived</span>{% endif %}</h1>
+    <p class="muted">{{ pot.kind_label }}{% if pot.provider %} · {{ inline_logo(pot.provider) }}{{ pot.provider }}{% endif %}</p>
+    <div style="margin-top:.4rem">{{ owner_chips(pot) }}</div>
+  </div>
+  <div class="actions">
+    <a class="button" href="/pots/{{ pot.id }}/edit">Edit</a>
+    <form class="inline-form" method="post" action="/pots/{{ pot.id }}/archive">
+      <button type="submit" title="{{ '' if pot.archived else 'Hides the pot. Its last balance still counts towards linked goals, so log a final £0 first if the account is closed.' }}">{{ 'Unarchive' if pot.archived else 'Archive' }}</button>
+    </form>
+  </div>
+</div>
+
+<section class="tiles">
+  <div class="tile">
+    <div class="tile-label">Balance</div>
+    <div class="tile-value">{{ summary.balance_pence | gbp }}</div>
+    <div class="tile-sub">Updated {{ freshness(summary) }}</div>
+  </div>
+  <div class="tile">
+    <div class="tile-label">Change over 30 days</div>
+    {% if change_30d is not none %}
+      <div class="tile-value {{ 'delta-up' if change_30d >= 0 else 'delta-down' }}">{{ '▲' if change_30d >= 0 else '▼' }} {{ change_30d | abs | gbp0 }}</div>
+    {% else %}<div class="tile-value">–</div>{% endif %}
+  </div>
+  <div class="tile">
+    <div class="tile-label">{% if debt_cover %}Allocated to debt &amp; goals{% else %}Allocated to goals{% endif %}</div>
+    <div class="tile-value">{{ allocated | gbp0 }}</div>
+    <div class="tile-sub">{% if not funded and not debt_cover %}Not linked to any goal{% elif summary.balance_pence > allocated %}{{ (summary.balance_pence - allocated) | gbp0 }} not needed by any goal{% else %}All of it{% endif %}</div>
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="card">
+    <h2 style="margin-bottom:.75rem">Log a balance</h2>
+    <form class="stack" method="post" action="/pots/{{ pot.id }}/updates">
+      {{ errors_box(errors) }}
+      <div class="row">
+        <label>Balance {{ money_input('balance', '', (summary.balance_pence | pence_input) or '0.00') }}</label>
+        <label>As of <input type="datetime-local" name="recorded_at" value="{{ now_input }}"></label>
+      </div>
+      <label>Note <span class="opt">(optional)</span><input name="note" maxlength="500"></label>
+      <div><button class="button--primary" type="submit">Save balance</button></div>
+      <p class="muted small" style="margin:0">Change the date to backfill older balances.</p>
+    </form>
+  </section>
+  <section class="card">
+    <h2 style="margin-bottom:.75rem">{% if debt_cover %}What it pays for{% else %}Funds these goals{% endif %}</h2>
+    {% if debt_cover %}
+    <p>Set aside for <a href="/debts/{{ debt_cover.debt.id }}">{{ debt_cover.debt.name }}</a>: {{ debt_cover.covered_pence | gbp }}.
+      <span class="muted small">The debt comes first; only the rest can fund goals.</span></p>
+    {% endif %}
+    {% if funded %}
+    <table>
+      <thead><tr><th>Goal</th><th>Priority</th><th class="num">Share of pot</th><th class="num">Counts as</th></tr></thead>
+      <tbody>
+      {% for row in funded %}
+        <tr><td><a href="/goals/{{ row.goal.id }}">{{ row.goal.name }}</a></td>
+            <td><span class="chip chip--priority-{{ row.goal.priority }}">{{ row.goal.priority_label }}</span></td>
+            <td class="num">{{ ((row.share_pence / summary.balance_pence * 100) if summary.balance_pence else 0) | round | int }}%</td>
+            <td class="num">{{ row.share_pence | gbp }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <p class="muted">{% if debt_cover %}No goals linked.{% else %}Not linked to any goals.{% endif %} Link it from a goal's edit page.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="card chart-card">
+  <h2>Balance over time</h2>
+  <p class="subtitle">Each dot is a balance you logged{% if chart.extendedToToday %}. The line runs on to today at the last known balance{% endif %}.</p>
+  {% if chart.points %}
+    <div id="pot-chart" class="chart" role="img" aria-label="Line chart of {{ pot.name }} balance over time. History table below."></div>
+  {% else %}
+    <div class="empty-chart">No balances logged yet.</div>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2 style="margin-bottom:.75rem">History</h2>
+  {% if updates %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>As of</th><th class="num">Balance</th><th>Note</th><th></th></tr></thead>
+    <tbody>
+    {% for u in updates %}
+      <tr>
+        <td>{{ u.recorded_at | nice_datetime }}</td>
+        <td class="num">{{ u.balance_pence | gbp }}</td>
+        <td class="muted">{{ u.note or '' }}{% if u.replaces_id %} <span class="chip" title="This entry has been edited; earlier versions are on its edit page">edited</span>{% endif %}</td>
+        <td class="num"><a class="button button--small" href="/updates/{{ u.id }}/edit">Edit</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+    <p class="muted">Nothing logged yet.</p>
+  {% endif %}
+  {% if pot.notes %}<p class="muted" style="white-space: pre-line">{{ pot.notes }}</p>{% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+{% if chart.points %}
+<script src="/static/vendor/echarts.min.js"></script>
+<script src="/static/charts.js"></script>
+<script type="application/json" id="chart-data">{{ chart | tojson }}</script>
+<script>
+  BudgetCharts.potBalance(document.getElementById('pot-chart'),
+    JSON.parse(document.getElementById('chart-data').textContent));
+</script>
+{% endif %}
+{% endblock %}

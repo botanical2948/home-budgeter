@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge, meter %}
+{% set nav = 'goals' %}
+{% set p = view.projection %}
+{% block title %}{{ goal.name }}{% endblock %}
+{% block content %}
+
+<div class="page-head">
+  <div>
+    <p class="muted small"><a href="/goals">Goals</a> /</p>
+    <h1>{{ goal.name }} <span class="chip chip--priority-{{ goal.priority }}">{{ goal.priority_label }}</span>{% if goal.archived %} <span class="chip">Archived</span>{% endif %}</h1>
+    <p class="muted">
+      Target {{ goal.target_pence | gbp0 }}{% if goal.target_date %} by {{ goal.target_date | nice_date }}{% endif %}
+      · tracking since {{ goal.start_date | nice_date }}
+    </p>
+  </div>
+  <div class="actions">
+    {{ status_badge(p.status) }}
+    <a class="button" href="/goals/{{ goal.id }}/edit">Edit</a>
+    <form class="inline-form" method="post" action="/goals/{{ goal.id }}/archive">
+      <button type="submit">{{ 'Unarchive' if goal.archived else 'Archive' }}</button>
+    </form>
+  </div>
+</div>
+
+<section class="card">
+  <div class="goal-amounts" style="margin-bottom:.6rem">
+    <span class="hero-value" style="margin:0">{{ view.current_pence | gbp0 }}</span>
+    <span class="muted">of {{ goal.target_pence | gbp0 }} · {{ (view.progress * 100) | round(1) }}%</span>
+  </div>
+  {{ meter(view.progress, p.status == 'reached', large=true, label=goal.name ~ ' progress') }}
+</section>
+
+<section class="tiles">
+  <div class="tile">
+    <div class="tile-label">Still to save</div>
+    <div class="tile-value">{{ view.remaining_pence | gbp0 }}</div>
+  </div>
+  <div class="tile">
+    <div class="tile-label">Saving rate</div>
+    <div class="tile-value">{% if p.monthly_rate_pence is not none %}{{ p.monthly_rate_pence | gbp0 }}<span class="muted small"> /month</span>{% else %}–{% endif %}</div>
+    <div class="tile-sub">Average over the last 6 months</div>
+  </div>
+  <div class="tile">
+    <div class="tile-label">Projected to reach target</div>
+    <div class="tile-value">{% if p.status == 'reached' %}Reached{% elif p.eta %}{{ p.eta | nice_date }}{% else %}–{% endif %}</div>
+    <div class="tile-sub">{% if p.status != 'reached' and not p.eta %}{% if p.daily_rate is none %}Needs a few weeks of updates{% else %}Not growing at the current rate{% endif %}{% else %}At the current saving rate{% endif %}</div>
+  </div>
+  {% if goal.target_date and p.status != 'reached' %}
+  <div class="tile">
+    <div class="tile-label">Needed to hit {{ goal.target_date | nice_date }}</div>
+    <div class="tile-value">{{ p.required_monthly_pence | gbp0 }}<span class="muted small"> /month</span></div>
+    {% if p.monthly_rate_pence is not none %}
+      {% set gap = p.monthly_rate_pence - p.required_monthly_pence %}
+      <div class="tile-sub {{ 'delta-up' if gap >= 0 else 'delta-down' }}">
+        {{ '▲' if gap >= 0 else '▼' }} {{ gap | abs | gbp0 }}/month {{ 'ahead of' if gap >= 0 else 'short of' }} that
+      </div>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+
+<section class="card chart-card">
+  <h2>Progress over time</h2>
+  <p class="subtitle">Value counted towards this goal{% if goal.target_date %}, against the straight-line path to the target date{% endif %}. Hover for exact values.</p>
+  {% if chart.points %}
+    <ul class="legend line-legend" style="margin:0 0 .25rem">
+      <li><span class="line-key"></span><span class="label">Saved</span></li>
+      {% if chart.ideal %}<li><span class="line-key line-key--dashed line-key--muted"></span><span class="label">Ideal path</span></li>{% endif %}
+      {% if chart.projection %}<li><span class="line-key line-key--dashed"></span><span class="label">Projection at current rate</span></li>{% endif %}
+      <li><span class="line-key line-key--thin line-key--muted"></span><span class="label">Target</span></li>
+    </ul>
+    <div id="goal-chart" class="chart" role="img" aria-label="Line chart of {{ goal.name }} progress over time. Table below."></div>
+  {% else %}
+    <div class="empty-chart">No balances yet. {% if view.links %}<a href="/updates/new">Log balances</a> for the linked pots.{% else %}<a href="/goals/{{ goal.id }}/edit">Link a pot</a> to this goal.{% endif %}</div>
+  {% endif %}
+</section>
+
+<div class="grid-2">
+  {% if chart.byPot %}
+  <section class="card chart-card">
+    <h2>By pot</h2>
+    <p class="subtitle">Value at the end of each month, split by the pot it comes from</p>
+    <div id="by-pot-chart" class="chart chart--short" role="img" aria-label="Stacked column chart by pot. Table below."></div>
+  </section>
+  {% endif %}
+  {% if chart.monthly.months %}
+  <section class="card chart-card">
+    <h2>Change each month</h2>
+    <p class="subtitle">Growth above the line, falls below it</p>
+    <div id="monthly-chart" class="chart chart--short" role="img" aria-label="Column chart of monthly change. Table below."></div>
+  </section>
+  {% endif %}
+</div>
+
+<section class="card">
+  <h2 style="margin-bottom:.75rem">Funded by</h2>
+  {% if view.links %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Pot</th><th>Type</th><th>Shared with</th><th class="num">Pot balance</th><th class="num">Counts towards this goal</th></tr></thead>
+    <tbody>
+    {% for l in view.links %}
+      <tr>
+        <td><a href="/pots/{{ l.pot.id }}">{{ l.pot.name }}</a>{% if l.pot.archived %} <span class="chip">Archived</span>{% endif %}</td>
+        <td class="muted">{{ l.pot.kind_label }}</td>
+        <td class="muted">{% if l.shared_with %}{{ l.shared_with }} other goal{{ 's' if l.shared_with != 1 }}{% else %}–{% endif %}</td>
+        <td class="num">{{ l.balance_pence | gbp }}</td>
+        <td class="num">{{ l.share_pence | gbp }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+    <p class="muted">No pots linked. <a href="/goals/{{ goal.id }}/edit">Edit the goal</a> to choose which pots fund it.</p>
+  {% endif %}
+  {% if goal.notes %}<p class="muted" style="white-space: pre-line">{{ goal.notes }}</p>{% endif %}
+</section>
+
+{% if chart.points %}
+<section class="card">
+  <details>
+    <summary>Show data table</summary>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Date</th><th class="num">Value towards goal</th><th class="num">% of target</th></tr></thead>
+      <tbody>
+      {% for pt in view.points | reverse %}
+        <tr><td>{{ pt.day | nice_date }}</td><td class="num">{{ pt.pence | gbp }}</td>
+            <td class="num">{{ (pt.pence / goal.target_pence * 100) | round(1) }}%</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </details>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if chart.points %}
+<script src="/static/vendor/echarts.min.js"></script>
+<script src="/static/charts.js"></script>
+<script type="application/json" id="chart-data">{{ chart | tojson }}</script>
+<script>
+  const data = JSON.parse(document.getElementById('chart-data').textContent);
+  BudgetCharts.goalProgress(document.getElementById('goal-chart'), data);
+  if (data.byPot) BudgetCharts.stackedByPot(document.getElementById('by-pot-chart'), data.byPot);
+  if (data.monthly.months.length) BudgetCharts.monthlyChange(document.getElementById('monthly-chart'), data.monthly);
+</script>
+{% endif %}
+{% endblock %}

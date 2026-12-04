@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_box, owner_chips, debt_badge, meter, money_input, inline_logo %}
+{% set nav = 'debts' %}
+{% set v = view %}
+{% block title %}{{ debt.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="muted small"><a href="/debts">Debts</a> /</p>
+    <h1>{{ debt.name }}{% if debt.archived %} <span class="chip">Archived</span>{% endif %}</h1>
+    <p class="muted">{{ debt.kind_label }}{% if debt.lender %} · {{ inline_logo(debt.lender) }}{{ debt.lender }}{% endif %}{% if debt.interest_free_until %} · 0% until {{ debt.interest_free_until | nice_date }}{% endif %}</p>
+    <div style="margin-top:.4rem">{{ owner_chips(debt) }}</div>
+  </div>
+  <div class="actions">
+    {{ debt_badge(v.status) }}
+    <a class="button" href="/debts/{{ debt.id }}/edit">Edit</a>
+    <form class="inline-form" method="post" action="/debts/{{ debt.id }}/archive">
+      <button type="submit">{{ 'Unarchive' if debt.archived else 'Archive' }}</button>
+    </form>
+  </div>
+</div>
+
+<section class="card">
+  <div class="goal-amounts" style="margin-bottom:.6rem">
+    <span class="hero-value" style="margin:0">{{ v.true_pence | gbp0 }}</span>
+    <span class="muted">{% if v.links %}left to clear · {{ v.owed_pence | gbp0 }} owed − {{ v.covered_pence | gbp0 }} set aside{% else %}owed{% endif %}</span>
+  </div>
+  {{ meter(v.progress, v.status in ('paid_off', 'covered'), large=true, label=debt.name ~ ' cleared') }}
+  <p class="muted small" style="margin:.5rem 0 0">{{ (v.progress * 100) | round | int }}% cleared since its highest point of {{ v.peak_pence | gbp0 }}</p>
+</section>
+
+<section class="tiles">
+  <div class="tile">
+    <div class="tile-label">Coming down by</div>
+    {% if v.monthly_paydown_pence is not none %}
+      <div class="tile-value {{ 'delta-up' if v.monthly_paydown_pence > 0 else 'delta-down' if v.monthly_paydown_pence < 0 }}">
+        {{ '▼' if v.monthly_paydown_pence > 0 else '▲' if v.monthly_paydown_pence < 0 }} {{ v.monthly_paydown_pence | abs | gbp0 }}<span class="muted small"> /month</span></div>
+      <div class="tile-sub">{% if v.monthly_paydown_pence < 0 %}It's going up. {% endif %}Average over the last 6 months, counting money set aside</div>
+    {% else %}<div class="tile-value">–</div><div class="tile-sub">Needs a few weeks of updates</div>{% endif %}
+  </div>
+  <div class="tile">
+    <div class="tile-label">Projected to clear</div>
+    <div class="tile-value">{% if v.status in ('paid_off', 'covered') %}Now{% elif v.clear_date %}{{ v.clear_date | nice_date }}{% else %}–{% endif %}</div>
+    <div class="tile-sub">{% if v.status == 'covered' %}What's set aside covers it{% elif v.clear_date %}At the current rate{% endif %}</div>
+  </div>
+  {% if debt.interest_free_until and v.true_pence > 0 %}
+  {% set days_left = (debt.interest_free_until - today).days %}
+  <div class="tile">
+    <div class="tile-label">Needed to clear before 0% ends</div>
+    {% if days_left > 0 %}
+      {% set months_left = [days_left / 30.4375, 1] | max %}
+      <div class="tile-value">{{ (v.true_pence / months_left) | round(0, 'ceil') | gbp0 }}<span class="muted small"> /month</span></div>
+      <div class="tile-sub">{{ days_left // 30 }} months left on 0%</div>
+    {% else %}
+      <div class="tile-value delta-down">Ended</div><div class="tile-sub">0% ended {{ debt.interest_free_until | nice_date }}</div>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+
+<section class="card chart-card">
+  <h2>Over time</h2>
+  <p class="subtitle">{% if chart.trueDebt %}What you owe, and the true debt after money set aside{% else %}What you owe{% endif %}. Hover for exact values.</p>
+  {% if chart.owed %}
+    <ul class="legend line-legend" style="margin:0 0 .25rem">
+      {% if chart.trueDebt %}<li><span class="line-key"></span><span class="label">True debt</span></li>
+      <li><span class="line-key line-key--muted"></span><span class="label">Owed</span></li>
+      {% else %}<li><span class="line-key"></span><span class="label">Owed</span></li>{% endif %}
+      {% if chart.projection %}<li><span class="line-key line-key--dashed"></span><span class="label">Projection at current rate</span></li>{% endif %}
+      {% if chart.interestFreeUntil %}<li><span class="line-key line-key--thin line-key--muted"></span><span class="label">0% ends</span></li>{% endif %}
+    </ul>
+    <div id="debt-chart" class="chart" role="img" aria-label="Line chart of {{ debt.name }} over time. History table below."></div>
+  {% else %}
+    <div class="empty-chart">No balances logged yet. Log what you owe below.</div>
+  {% endif %}
+</section>
+
+{% if chart.monthly.months %}
+<section class="card chart-card">
+  <h2>Change each month</h2>
+  <p class="subtitle">Change in the true debt. Falls are blue, rises are red.</p>
+  <div id="monthly-chart" class="chart chart--short" role="img" aria-label="Column chart of monthly change in the debt. History table below."></div>
+</section>
+{% endif %}
+
+<div class="grid-2">
+  <section class="card">
+    <h2 style="margin-bottom:.75rem">Log what you owe</h2>
+    <form class="stack" method="post" action="/debts/{{ debt.id }}/updates">
+      {{ errors_box(errors) }}
+      <div class="row">
+        <label>Owed {{ money_input('balance', '', (v.owed_pence | pence_input) or '0.00') }}</label>
+        <label>As of <input type="datetime-local" name="recorded_at" value="{{ now_input }}"></label>
+      </div>
+      <label>Note <span class="opt">(optional)</span><input name="note" maxlength="500"></label>
+      <div><button class="button--primary" type="submit">Save balance</button></div>
+      <p class="muted small" style="margin:0">Change the date to backfill older balances.</p>
+    </form>
+  </section>
+  <section class="card">
+    <h2 style="margin-bottom:.75rem">Money set aside</h2>
+    {% if v.links %}
+    <table>
+      <thead><tr><th>Pot</th><th class="num">Pot balance</th><th class="num">Set against this debt</th></tr></thead>
+      <tbody>
+      {% for l in v.links %}
+        <tr><td><a href="/pots/{{ l.pot.id }}">{{ l.pot.name }}</a></td>
+            <td class="num">{{ l.balance_pence | gbp }}</td><td class="num">{{ l.covered_pence | gbp }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <p class="muted">No pots set aside for this debt. <a href="/debts/{{ debt.id }}/edit">Edit the debt</a> to link the pot you're saving into.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="card">
+  <h2 style="margin-bottom:.75rem">History</h2>
+  {% if updates %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>As of</th><th class="num">Owed</th><th>Note</th><th></th></tr></thead>
+    <tbody>
+    {% for u in updates %}
+      <tr>
+        <td>{{ u.recorded_at | nice_datetime }}</td>
+        <td class="num">{{ u.balance_pence | gbp }}</td>
+        <td class="muted">{{ u.note or '' }}{% if u.replaces_id %} <span class="chip" title="This entry has been edited; earlier versions are on its edit page">edited</span>{% endif %}</td>
+        <td class="num"><a class="button button--small" href="/debt-updates/{{ u.id }}/edit">Edit</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">Nothing logged yet.</p>{% endif %}
+  {% if debt.notes %}<p class="muted" style="white-space: pre-line">{{ debt.notes }}</p>{% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+{% if chart.owed %}
+<script src="/static/vendor/echarts.min.js"></script>
+<script src="/static/charts.js"></script>
+<script type="application/json" id="chart-data">{{ chart | tojson }}</script>
+<script>
+  const data = JSON.parse(document.getElementById('chart-data').textContent);
+  BudgetCharts.debtProgress(document.getElementById('debt-chart'), data);
+  if (data.monthly.months.length) BudgetCharts.monthlyChange(document.getElementById('monthly-chart'), data.monthly, { invert: true });
+</script>
+{% endif %}
+{% endblock %}

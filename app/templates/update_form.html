@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_box, money_input, logged_line, edit_history %}
+{% set nav = 'pots' %}
+{% block title %}Edit balance{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="muted small"><a href="/pots">Pots</a> / <a href="/pots/{{ update.pot.id }}">{{ update.pot.name }}</a> /</p>
+    <h1>Edit balance</h1>
+    {{ logged_line(update, first_logged) }}
+  </div>
+</div>
+
+<form class="stack card" method="post">
+  {{ errors_box(errors) }}
+  <div class="row">
+    <label>Balance {{ money_input('balance', values.balance) }}</label>
+    <label>As of <input type="datetime-local" name="recorded_at" value="{{ values.recorded_at }}"></label>
+  </div>
+  <label>Note <span class="opt">(optional)</span><input name="note" value="{{ values.note }}" maxlength="500"></label>
+  <div class="actions">
+    <button class="button--primary" type="submit">Save</button>
+    <a class="button" href="/pots/{{ update.pot.id }}">Cancel</a>
+  </div>
+</form>
+
+<form method="post" action="/updates/{{ update.id }}/delete"
+      onsubmit="return confirm('Delete this balance entry? It will be hidden from charts and history.')">
+  <button class="button--danger" type="submit">Delete this entry</button>
+</form>
+
+{{ edit_history(history, 'Balance') }}
+{% endblock %}

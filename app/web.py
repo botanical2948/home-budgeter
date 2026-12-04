@@ -1,0 +1,85 @@
+import datetime as dt
+import re
+from pathlib import Path
+
+from fastapi.templating import Jinja2Templates
+
+from .models import DEBT_KINDS, KIND_SLOTS, POT_KINDS, PRIORITIES
+from .money import format_gbp, pence_to_input
+
+templates = Jinja2Templates(directory=Path(__file__).resolve().parent / "templates")
+
+# Provider logos: app/static/logos/<name>.svg or .png, where <name> is the provider in lower case
+# with spaces and punctuation removed ("Trading 212" -> trading212.png). Add a file to add a logo.
+LOGO_DIR = Path(__file__).resolve().parent / "static" / "logos"
+
+
+def _logo_key(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def _load_logos() -> dict[str, str]:
+    files = (
+        sorted(LOGO_DIR.glob("*.svg")) + sorted(LOGO_DIR.glob("*.png")) if LOGO_DIR.exists() else []
+    )
+    logos: dict[str, str] = {}
+    for f in files:
+        logos.setdefault(_logo_key(f.stem), f"/static/logos/{f.name}")
+    return logos
+
+
+LOGOS = _load_logos()
+# Other ways of writing a provider's name, mapped to its logo file's name.
+LOGO_ALIASES = {"msbank": "ms", "marksspencer": "ms", "marksandspencer": "ms"}
+
+
+def provider_logo(provider: str | None) -> str | None:
+    """URL of the provider's (or lender's) logo, if there is one."""
+    if not provider:
+        return None
+    key = _logo_key(provider)
+    return LOGOS.get(key) or LOGOS.get(LOGO_ALIASES.get(key, ""))
+
+
+def _nice_date(d: dt.date | dt.datetime | None) -> str:
+    return f"{d.day} {d:%b %Y}" if d else ""
+
+
+def _nice_datetime(d: dt.datetime | None) -> str:
+    return f"{d.day} {d:%b %Y, %H:%M}" if d else ""
+
+
+def _pct(x: float) -> str:
+    return f"{x:.0f}%" if float(x).is_integer() else f"{x:.1f}%"
+
+
+def _ago(days: int | None) -> str:
+    if days is None:
+        return "never"
+    if days == 0:
+        return "today"
+    if days == 1:
+        return "yesterday"
+    if days < 60:
+        return f"{days} days ago"
+    return f"{days // 30} months ago"
+
+
+env = templates.env
+env.filters.update(
+    gbp=format_gbp,
+    gbp0=lambda p: format_gbp(p, decimals=False),
+    pence_input=pence_to_input,
+    pct=_pct,
+    nice_date=_nice_date,
+    nice_datetime=_nice_datetime,
+    ago=_ago,
+)
+env.globals["POT_KINDS"] = POT_KINDS
+env.globals["provider_logo"] = provider_logo
+env.globals["CSS_VERSION"] = int(
+    (Path(__file__).resolve().parent / "static" / "app.css").stat().st_mtime
+)
+env.globals["DEBT_KINDS"] = DEBT_KINDS
+env.globals["KIND_SLOTS"] = KIND_SLOTS
+env.globals["PRIORITIES"] = PRIORITIES
