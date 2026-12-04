@@ -77,6 +77,15 @@ env.filters.update(
 )
 env.globals["POT_KINDS"] = POT_KINDS
 env.globals["provider_logo"] = provider_logo
+
+
+def _next_deadline(debt) -> dt.date | None:
+    from .services.debts import next_deadline
+
+    return next_deadline(debt, dt.date.today())
+
+
+env.globals["next_deadline"] = _next_deadline
 env.globals["CSS_VERSION"] = int(
     (Path(__file__).resolve().parent / "static" / "app.css").stat().st_mtime
 )

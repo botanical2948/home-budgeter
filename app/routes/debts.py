@@ -76,6 +76,9 @@ def _values(debt: Debt | None) -> dict:
             "kind": "credit_card",
             "lender": "",
             "interest_free_until": "",
+            "ends_on": "",
+            "original": "",
+            "started_on": "",
             "notes": "",
             "owners": set(),
             "pots": set(),
@@ -89,6 +92,9 @@ def _values(debt: Debt | None) -> dict:
         "interest_free_until": debt.interest_free_until.isoformat()
         if debt.interest_free_until
         else "",
+        "ends_on": debt.ends_on.isoformat() if debt.ends_on else "",
+        "original": pence_to_input(debt.original_pence) if debt.original_pence else "",
+        "started_on": debt.started_on.isoformat() if debt.started_on else "",
         "notes": debt.notes or "",
         "owners": {p.id for p in debt.owners},
         "pots": {link.pot_id for link in debt.pot_links},
@@ -102,6 +108,9 @@ def _parse(form, session: Session, debt: Debt | None):
         "kind": text(form, "kind"),
         "lender": text(form, "lender", 120),
         "interest_free_until": text(form, "interest_free_until"),
+        "ends_on": text(form, "ends_on"),
+        "original": text(form, "original"),
+        "started_on": text(form, "started_on"),
         "notes": text(form, "notes"),
         "owners": {int(x) for x in form.getlist("owner") if x.isdigit()},
         "pots": {int(x) for x in form.getlist("pot") if x.isdigit()},
@@ -117,6 +126,22 @@ def _parse(form, session: Session, debt: Debt | None):
     if values["kind"] not in DEBT_KINDS:
         errors.append("Choose a debt type")
     until = parse_date(values["interest_free_until"], "0% until", errors, required=False)
+    dates = {
+        "ends_on": parse_date(values["ends_on"], "End date", errors, required=False),
+        "started_on": parse_date(values["started_on"], "Start date", errors, required=False),
+        "original_pence": None,
+    }
+    if values["original"]:
+        try:
+            dates["original_pence"] = parse_pounds(values["original"])
+            if dates["original_pence"] <= 0:
+                errors.append("Starting amount must be more than £0")
+        except ValueError as e:
+            errors.append(f"Starting amount: {e}")
+    if dates["started_on"] and dates["started_on"] > dt.date.today():
+        errors.append("Start date can't be in the future")
+    if dates["started_on"] and dates["ends_on"] and dates["ends_on"] <= dates["started_on"]:
+        errors.append("End date must be after the start date")
 
     for pot_id in values["pots"]:
         link = session.scalar(select(DebtPot).where(DebtPot.pot_id == pot_id))
@@ -133,10 +158,13 @@ def _parse(form, session: Session, debt: Debt | None):
         except ValueError as e:
             errors.append(f"Amount owed: {e}")
         opening_at = parse_recorded_at(values["opening_at"], errors)
-    return values, errors, until, opening, opening_at
+    return values, errors, (until, dates), opening, opening_at
 
 
-def _apply(session: Session, debt: Debt, values: dict, until: dt.date | None) -> None:
+def _apply(session: Session, debt: Debt, values: dict, parsed: tuple) -> None:
+    until, dates = parsed
+    for key, val in dates.items():
+        setattr(debt, key, val)
     debt.name = values["name"]
     debt.kind = values["kind"]
     debt.lender = values["lender"] or None
@@ -157,12 +185,12 @@ def new_debt(request: Request, session: SessionDep):
 @router.post("/debts/new")
 async def create_debt(request: Request, session: SessionDep):
     form = await request.form()
-    values, errors, until, opening, opening_at = _parse(form, session, None)
+    values, errors, parsed, opening, opening_at = _parse(form, session, None)
     if errors:
         ctx = _form_ctx(session, None, values, errors)
         return templates.TemplateResponse(request, "debt_form.html", ctx, status_code=400)
     debt = Debt()
-    _apply(session, debt, values, until)
+    _apply(session, debt, values, parsed)
     if opening is not None:
         debt.updates.append(
             DebtUpdate(balance_pence=opening, recorded_at=opening_at, note="Starting balance")
@@ -184,11 +212,11 @@ def edit_debt(debt_id: int, request: Request, session: SessionDep):
 async def update_debt(debt_id: int, request: Request, session: SessionDep):
     debt = _get_debt(session, debt_id)
     form = await request.form()
-    values, errors, until, _, _ = _parse(form, session, debt)
+    values, errors, parsed, _, _ = _parse(form, session, debt)
     if errors:
         ctx = _form_ctx(session, debt, values, errors)
         return templates.TemplateResponse(request, "debt_form.html", ctx, status_code=400)
-    _apply(session, debt, values, until)
+    _apply(session, debt, values, parsed)
     session.commit()
     return redirect(f"/debts/{debt.id}")
 

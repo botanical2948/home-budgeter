@@ -24,11 +24,26 @@
     <label>Lender <span class="opt">(optional)</span>
       <input name="lender" value="{{ values.lender }}" maxlength="120" placeholder="e.g. Barclaycard">
     </label>
+  </div>
+  <div class="row">
     <label>0% until <span class="opt">(optional)</span>
       <input type="date" name="interest_free_until" value="{{ values.interest_free_until }}">
       <span class="hint">When an interest-free deal ends</span>
     </label>
+    <label>End date <span class="opt">(optional)</span>
+      <input type="date" name="ends_on" value="{{ values.ends_on }}">
+      <span class="hint">When it should be paid off, e.g. the end of a loan</span>
+    </label>
   </div>
+
+  <fieldset>
+    <legend>Starting amount <span class="opt">(optional)</span></legend>
+    <p class="muted small" style="margin-top:0">What you owed when the debt started. Fill this in for a debt you've already been paying off, so you can see how far you've come.</p>
+    <div class="row">
+      <label>Amount {{ money_input('original', values.original) }}</label>
+      <label>Started on <input type="date" name="started_on" value="{{ values.started_on }}"></label>
+    </div>
+  </fieldset>
 
   <fieldset>
     <legend>Money set aside for it</legend>

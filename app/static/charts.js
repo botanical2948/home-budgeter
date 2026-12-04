@@ -309,7 +309,7 @@
   function debtProgress(el, data) {
     mount(el, (t) => {
       const main = data.trueDebt || data.owed;
-      const all = [...data.owed, ...(data.trueDebt || [])].map(([, p]) => pounds(p));
+      const all = [...data.owed, ...(data.trueDebt || []), ...(data.start || [])].map(([, p]) => pounds(p));
       const yScale = niceScale(Math.max(...all, 1) * 1.05);
       const series = [balanceLine(t, main, data.extendedToToday, data.trueDebt ? 'True debt' : 'Owed')];
       if (data.trueDebt) {
@@ -327,12 +327,24 @@
           data: densify(data.projection), lineStyle: { width: 2, type: [6, 4], color: t.series[0], opacity: 0.8 },
         });
       }
-      if (data.interestFreeUntil) {
+      if (data.start) {
+        // Not logged balances: just where the debt began, joined to the first one logged.
+        series.push({
+          name: 'Start', type: 'line', z: 1, silent: true, color: t.text2,
+          data: data.start.map(([d, p], i) => (i === 0 ? [d, pounds(p)] : { value: [d, pounds(p)], symbol: 'none' })),
+          lineStyle: { width: 2, type: [6, 4], color: t.text2, opacity: 0.8 },
+          symbol: 'circle', symbolSize: 6, itemStyle: { color: t.text2, borderColor: t.surface, borderWidth: 2 },
+        });
+      }
+      const markers = [];
+      if (data.interestFreeUntil) markers.push({ xAxis: data.interestFreeUntil, label: { formatter: '0% ends' } });
+      if (data.endsOn) markers.push({ xAxis: data.endsOn, label: { formatter: 'End date' } });
+      if (markers.length) {
         series[0].markLine = {
           silent: true, symbol: 'none', animation: false,
           lineStyle: { color: t.text2, width: 1, type: 'solid' },
-          label: { color: t.text2, formatter: '0% ends', position: 'insideEndTop' },
-          data: [{ xAxis: data.interestFreeUntil }],
+          label: { color: t.text2, position: 'insideEndTop' },
+          data: markers,
         };
       }
       const nearest = (line, x) => {
@@ -346,9 +358,9 @@
         grid: { ...base(t).grid, top: 16, right: 72 },
         xAxis: {
           ...timeAxis(t),
-          // Keep the "0% ends" marker in view even when the projection finishes before it.
-          max: data.interestFreeUntil
-            ? (v) => Math.max(v.max, parseDay(data.interestFreeUntil) + 14 * 864e5)
+          // Keep the date markers in view even when the projection finishes before them.
+          max: markers.length
+            ? (v) => Math.max(v.max, ...markers.map((m) => parseDay(m.xAxis) + 14 * 864e5))
             : undefined,
         },
         yAxis: valueAxis(t, yScale),
@@ -359,7 +371,9 @@
             const x = params[0].axisValue;
             const lastDay = parseDay(data.owed[data.owed.length - 1][0]);
             let html = tipTitle(t, dayFmt.format(new Date(x)));
-            if (x <= lastDay + 864e5 / 2) {
+            if (data.start && x < parseDay(data.owed[0][0]) - 864e5 / 2) {
+              html += tipRow(t.text2, 'Started at', gbp0.format(pounds(data.start[0][1])));
+            } else if (x <= lastDay + 864e5 / 2) {
               if (data.trueDebt) html += tipRow(t.series[0], 'True debt', gbp0.format(nearest(data.trueDebt, x)));
               html += tipRow(data.trueDebt ? t.text2 : t.series[0], 'Owed', gbp0.format(nearest(data.owed, x)));
             } else {

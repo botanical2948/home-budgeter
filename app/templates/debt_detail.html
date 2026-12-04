@@ -8,7 +8,7 @@
   <div>
     <p class="muted small"><a href="/debts">Debts</a> /</p>
     <h1>{{ debt.name }}{% if debt.archived %} <span class="chip">Archived</span>{% endif %}</h1>
-    <p class="muted">{{ debt.kind_label }}{% if debt.lender %} · {{ inline_logo(debt.lender) }}{{ debt.lender }}{% endif %}{% if debt.interest_free_until %} · 0% until {{ debt.interest_free_until | nice_date }}{% endif %}</p>
+    <p class="muted">{{ debt.kind_label }}{% if debt.lender %} · {{ inline_logo(debt.lender) }}{{ debt.lender }}{% endif %}{% if debt.interest_free_until %} · 0% until {{ debt.interest_free_until | nice_date }}{% endif %}{% if debt.ends_on %} · Ends {{ debt.ends_on | nice_date }}{% endif %}</p>
     <div style="margin-top:.4rem">{{ owner_chips(debt) }}</div>
   </div>
   <div class="actions">
@@ -21,12 +21,15 @@
 </div>
 
 <section class="card">
-  <div class="goal-amounts" style="margin-bottom:.6rem">
-    <span class="hero-value" style="margin:0">{{ v.true_pence | gbp0 }}</span>
-    <span class="muted">{% if v.links %}left to clear · {{ v.owed_pence | gbp0 }} owed − {{ v.covered_pence | gbp0 }} set aside{% else %}owed{% endif %}</span>
+  <div class="debt-figures debt-figures--large" style="margin-bottom:.6rem">
+    <div><div class="tile-label">Balance</div><div class="big">{{ v.owed_pence | gbp0 }}</div></div>
+    <div><div class="tile-label">True debt</div><div class="big">{{ v.true_pence | gbp0 }}</div>
+      <div class="muted small">{% if v.links %}After {{ v.covered_pence | gbp0 }} set aside{% else %}No money set aside{% endif %}</div></div>
   </div>
   {{ meter(v.progress, v.status in ('paid_off', 'covered'), large=true, label=debt.name ~ ' cleared') }}
-  <p class="muted small" style="margin:.5rem 0 0">{{ (v.progress * 100) | round | int }}% cleared since its highest point of {{ v.peak_pence | gbp0 }}</p>
+  <p class="muted small" style="margin:.5rem 0 0">{{ (v.progress * 100) | round | int }}% cleared
+    {%- if debt.original_pence %} since it started at {{ debt.original_pence | gbp0 }}{% if debt.started_on %} on {{ debt.started_on | nice_date }}{% endif %}{% if v.paid_off_pence %}: {{ v.paid_off_pence | gbp0 }} paid off so far{% endif %}
+    {%- else %} since its highest point of {{ v.peak_pence | gbp0 }}. <a href="/debts/{{ debt.id }}/edit">Add its starting amount</a> to measure from when it began{% endif %}.</p>
 </section>
 
 <section class="tiles">
@@ -56,6 +59,19 @@
     {% endif %}
   </div>
   {% endif %}
+  {% if debt.ends_on and v.true_pence > 0 %}
+  {% set days_to_end = (debt.ends_on - today).days %}
+  <div class="tile">
+    <div class="tile-label">Needed to clear by the end date</div>
+    {% if days_to_end > 0 %}
+      {% set months_to_end = [days_to_end / 30.4375, 1] | max %}
+      <div class="tile-value">{{ (v.true_pence / months_to_end) | round(0, 'ceil') | gbp0 }}<span class="muted small"> /month</span></div>
+      <div class="tile-sub">{{ days_to_end // 30 }} months until {{ debt.ends_on | nice_date }}</div>
+    {% else %}
+      <div class="tile-value delta-down">Passed</div><div class="tile-sub">It was due to end {{ debt.ends_on | nice_date }}</div>
+    {% endif %}
+  </div>
+  {% endif %}
 </section>
 
 <section class="card chart-card">
@@ -67,7 +83,9 @@
       <li><span class="line-key line-key--muted"></span><span class="label">Owed</span></li>
       {% else %}<li><span class="line-key"></span><span class="label">Owed</span></li>{% endif %}
       {% if chart.projection %}<li><span class="line-key line-key--dashed"></span><span class="label">Projection at current rate</span></li>{% endif %}
+      {% if chart.start %}<li><span class="line-key line-key--dashed line-key--muted"></span><span class="label">From the starting amount</span></li>{% endif %}
       {% if chart.interestFreeUntil %}<li><span class="line-key line-key--thin line-key--muted"></span><span class="label">0% ends</span></li>{% endif %}
+      {% if chart.endsOn %}<li><span class="line-key line-key--thin line-key--muted"></span><span class="label">End date</span></li>{% endif %}
     </ul>
     <div id="debt-chart" class="chart" role="img" aria-label="Line chart of {{ debt.name }} over time. History table below."></div>
   {% else %}

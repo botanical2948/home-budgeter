@@ -140,11 +140,23 @@ class DebtView:
         return max((p.pence for p in self.true_points), default=0)
 
     @property
+    def baseline_pence(self) -> int:
+        """What progress is measured from: the starting amount if given, else the highest point."""
+        return self.debt.original_pence or self.peak_pence
+
+    @property
     def progress(self) -> float:
-        """Share of the highest true debt that's been cleared (paid off or set aside)."""
-        if self.peak_pence <= 0:
+        """Share of the baseline that's been cleared (paid off or set aside)."""
+        if self.baseline_pence <= 0:
             return 1.0 if self.owed_points else 0.0
-        return max(0.0, min(1 - self.true_pence / self.peak_pence, 1.0))
+        return max(0.0, min(1 - self.true_pence / self.baseline_pence, 1.0))
+
+    @property
+    def paid_off_pence(self) -> int | None:
+        """How much has been repaid since the debt started (None without a starting amount)."""
+        if not self.debt.original_pence or not self.owed_points:
+            return None
+        return max(self.debt.original_pence - self.owed_pence, 0)
 
     @property
     def monthly_paydown_pence(self) -> int | None:
@@ -180,7 +192,7 @@ def build_debt_view(debt: Debt, book: DebtBook, today: dt.date) -> DebtView:
         if days <= MAX_PROJECTION_DAYS:
             clear_date = today + dt.timedelta(days=days)
 
-    deadline = debt.interest_free_until
+    deadline = next_deadline(debt, today)
     if not owed_points:
         status = "needs_data"
     elif owed == 0:
@@ -198,12 +210,29 @@ def build_debt_view(debt: Debt, book: DebtBook, today: dt.date) -> DebtView:
     return DebtView(debt, owed_points, true_points, owed, covered, links, rate, clear_date, status)
 
 
+def next_deadline(debt: Debt, today: dt.date) -> dt.date | None:
+    """The soonest date still to come that the debt should be cleared by: a 0% deal ending, or the
+    debt's end date."""
+    upcoming = [d for d in (debt.interest_free_until, debt.ends_on) if d and d >= today]
+    return min(upcoming, default=None)
+
+
 def debt_chart_data(view: DebtView, today: dt.date) -> dict:
     def line(points: list[Point], current: int) -> list:
         out = [[p.day.isoformat(), p.pence] for p in points]
         if points and points[-1].day < today:
             out.append([today.isoformat(), current])
         return out
+
+    start = None
+    d = view.debt
+    if d.original_pence and d.started_on and view.owed_points:
+        first = view.owed_points[0]
+        if d.started_on < first.day:
+            start = [
+                [d.started_on.isoformat(), d.original_pence],
+                [first.day.isoformat(), first.pence],
+            ]
 
     projection = None
     if view.clear_date:
@@ -217,6 +246,9 @@ def debt_chart_data(view: DebtView, today: dt.date) -> dict:
         "interestFreeUntil": (
             view.debt.interest_free_until.isoformat() if view.debt.interest_free_until else None
         ),
+        "endsOn": view.debt.ends_on.isoformat() if view.debt.ends_on else None,
+        # Dashed line from the starting amount to the first logged balance.
+        "start": start,
         "monthly": {
             "months": [d.isoformat() for d, _ in changes],
             "values": [v for _, v in changes],

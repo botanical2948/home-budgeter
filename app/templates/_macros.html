@@ -69,17 +69,22 @@
       </div>
       {{ provider_badge(d.lender) }}
     </div>
-    <div class="goal-amounts">
-      <span class="big">{{ v.true_pence | gbp0 }}</span>
-      <span class="muted">{% if v.links %}left to clear{% else %}owed{% endif %}</span>
+    <div class="debt-figures">
+      <div><div class="tile-label">Balance</div><div class="big">{{ v.owed_pence | gbp0 }}</div></div>
+      <div><div class="tile-label">True debt</div><div class="big">{{ v.true_pence | gbp0 }}</div></div>
     </div>
-    {% if v.links %}
-    <div class="goal-pots muted">{{ v.owed_pence | gbp0 }} owed − {{ v.covered_pence | gbp0 }} set aside in {{ v.links | map(attribute='pot.name') | join(', ') }}</div>
+    {% if v.links or d.original_pence %}
+    <div class="goal-pots muted">
+      {%- if v.links %}{{ v.covered_pence | gbp0 }} set aside in {{ v.links | map(attribute='pot.name') | join(', ') }}{% endif %}
+      {%- if v.links and d.original_pence %} · {% endif %}
+      {%- if d.original_pence %}Started at {{ d.original_pence | gbp0 }}{% if d.started_on %} in {{ d.started_on.strftime('%b %Y') }}{% endif %}{% endif -%}
+    </div>
     {% endif %}
     {{ meter(v.progress, v.status in ('paid_off', 'covered'), label=d.name ~ ' cleared') }}
+    {% set deadline = next_deadline(d) %}
     <div class="goal-meta">
-      <span>{% if v.monthly_paydown_pence and v.monthly_paydown_pence > 0 %}▼ {{ v.monthly_paydown_pence | gbp0 }}/month{% elif v.monthly_paydown_pence and v.monthly_paydown_pence < 0 %}▲ {{ (-v.monthly_paydown_pence) | gbp0 }}/month{% else %}{{ (v.progress * 100) | round | int }}% cleared{% endif %}</span>
-      <span class="muted">{% if d.interest_free_until %}0% until {{ d.interest_free_until | nice_date }}{% elif v.clear_date %}Clear by {{ v.clear_date | nice_date }}{% endif %}</span>
+      <span>{{ (v.progress * 100) | round | int }}% cleared{% if v.monthly_paydown_pence and v.monthly_paydown_pence > 0 %} · ▼ {{ v.monthly_paydown_pence | gbp0 }}/month{% elif v.monthly_paydown_pence and v.monthly_paydown_pence < 0 %} · ▲ {{ (-v.monthly_paydown_pence) | gbp0 }}/month{% endif %}</span>
+      <span class="muted">{% if deadline and deadline == d.interest_free_until %}0% until {{ deadline | nice_date }}{% elif deadline %}Ends {{ deadline | nice_date }}{% elif v.clear_date %}Clear by {{ v.clear_date | nice_date }}{% endif %}</span>
     </div>
   </a>
 {% endmacro %}

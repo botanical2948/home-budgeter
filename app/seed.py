@@ -108,7 +108,16 @@ def seed(session: Session, today: dt.date, months: int = 20) -> None:
         owners=[me],
         pot_links=[DebtPot(pot=card_pot)],
     )
-    loan = Debt(name="Car loan", kind="loan", lender="Demo Finance", owners=[me, partner])
+    loan = Debt(
+        name="Car loan",
+        kind="loan",
+        lender="Demo Finance",
+        owners=[me, partner],
+        # Taken out before tracking began, so its starting amount is recorded separately.
+        original_pence=12_000_00,
+        started_on=start - dt.timedelta(days=540),
+        ends_on=start + dt.timedelta(days=4 * 365),
+    )
     session.add_all([card_pot, card, loan])
     owed_loan, saved = 8_000_00, 0
     for m in range(months + 1):

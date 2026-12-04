@@ -189,6 +189,12 @@ class Debt(Base):
     lender: Mapped[str | None] = mapped_column(String(120))
     # End of an interest-free period, e.g. a 0% credit card deal.
     interest_free_until: Mapped[dt.date | None] = mapped_column(Date)
+    # What was owed when the debt started, so progress can be shown on a part-repaid debt. Kept
+    # apart from the balance history: one old entry would make the recent repayment rate look huge.
+    original_pence: Mapped[int | None] = mapped_column(Integer)
+    started_on: Mapped[dt.date | None] = mapped_column(Date)
+    # When it should be paid off by, e.g. the end of a loan term.
+    ends_on: Mapped[dt.date | None] = mapped_column(Date)
     notes: Mapped[str | None] = mapped_column(Text)
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=now)

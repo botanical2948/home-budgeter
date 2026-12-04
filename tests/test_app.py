@@ -610,3 +610,71 @@ def test_debt_tile_has_logo_and_no_needs_data_badge(client):
     assert '<img class="provider-logo" src="/static/logos/ms.png"' in tiles
     assert "Needs more updates" not in tiles
     assert "Needs more updates" in client.get("/debts/1").text  # still on the debt's own page
+
+
+def test_debt_starting_amount_end_date_and_tile(client):
+    client.post("/pots/new", data={"name": "Fund", "kind": "monzo_pot", "opening": "500"})
+    r = client.post(
+        "/debts/new",
+        data={
+            "name": "Loan",
+            "kind": "loan",
+            "original": "10000",
+            "started_on": "2024-01-01",
+            "ends_on": "2099-01-01",
+            "opening": "6000",
+            "pot": "1",
+        },
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    tiles = client.get("/debts").text
+    assert "Balance" in tiles and "True debt" in tiles
+    assert "£6,000" in tiles and "£5,500" in tiles  # owed, and owed minus the £500 set aside
+    assert "Started at £10,000 in Jan 2024" in tiles
+    assert "45% cleared" in tiles  # 1 - 5,500 / 10,000
+    assert "Ends 1 Jan 2099" in tiles
+
+    page = client.get("/debts/1").text
+    assert "since it started at £10,000 on 1 Jan 2024: £4,000 paid off so far" in page
+    assert "Needed to clear by the end date" in page
+    assert '"start": [["2024-01-01", 1000000]' in page
+
+    # Editing keeps them, and they can be cleared again.
+    edit = client.get("/debts/1/edit").text
+    assert (
+        'value="10000.00"' in edit and 'value="2024-01-01"' in edit and 'value="2099-01-01"' in edit
+    )
+    client.post("/debts/1/edit", data={"name": "Loan", "kind": "loan", "pot": "1"})
+    page = client.get("/debts/1").text
+    assert "since its highest point" in page and "Ends 1 Jan 2099" not in page
+
+
+def test_debt_start_and_end_dates_are_checked(client):
+    r = client.post(
+        "/debts/new",
+        data={
+            "name": "Loan",
+            "kind": "loan",
+            "original": "0",
+            "started_on": "2099-01-01",
+            "ends_on": "2098-01-01",
+        },
+    )
+    assert r.status_code == 400
+    assert "more than £0" in r.text
+    assert "Start date can&#39;t be in the future" in r.text
+    assert "End date must be after the start date" in r.text
+
+
+def test_end_date_counts_as_a_deadline():
+    import datetime as dt
+
+    from app.models import Debt
+    from app.services.debts import next_deadline
+
+    today = dt.date(2026, 6, 1)
+    debt = Debt(interest_free_until=dt.date(2026, 9, 1), ends_on=dt.date(2028, 1, 1))
+    assert next_deadline(debt, today) == dt.date(2026, 9, 1)  # the 0% deal ends first
+    assert next_deadline(debt, dt.date(2026, 10, 1)) == dt.date(2028, 1, 1)  # then the end date
+    assert next_deadline(Debt(), today) is None
