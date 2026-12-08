@@ -796,9 +796,27 @@ def test_zero_percent_date_moves_into_the_end_date(tmp_path):
             "('loan', 'loan', '2027-01-01', '2029-06-01', 0, '2026-01-01'),"
             "('other', 'other', NULL, NULL, 0, '2026-01-01')"
         )
+        # Rows that point at the debts table, which the upgrade rebuilds. They must survive it.
+        conn.exec_driver_sql("INSERT INTO people (name, created_at) VALUES ('Me', '2026-01-01')")
+        conn.exec_driver_sql(
+            "INSERT INTO pots (name, kind, archived, created_at) VALUES "
+            "('pot', 'savings', 0, '2026-01-01')"
+        )
+        conn.exec_driver_sql("INSERT INTO debt_owners VALUES (1, 1), (2, 1)")
+        conn.exec_driver_sql("INSERT INTO debt_pots VALUES (1, 1)")
+        conn.exec_driver_sql(
+            "INSERT INTO debt_updates (debt_id, balance_pence, recorded_at, created_at) VALUES "
+            "(1, 50000, '2026-01-01', '2026-01-01'), (2, 900000, '2026-01-01', '2026-01-01')"
+        )
     run_migrations(engine)
     con = sqlite3.connect(tmp_path / "old.db")
     ends = dict(con.execute("select name, ends_on from debts"))
     assert ends == {"card": "2027-01-28", "loan": "2029-06-01", "other": None}
     columns = [row[1] for row in con.execute("pragma table_info(debts)")]
     assert "interest_free_until" not in columns
+    assert con.execute("select count(*) from debt_updates").fetchone() == (2,)
+    assert con.execute("select count(*) from debt_owners").fetchone() == (2,)
+    assert con.execute("select count(*) from debt_pots").fetchone() == (1,)
+    # Foreign keys are back on for the app afterwards.
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1

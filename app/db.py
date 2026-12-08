@@ -47,9 +47,27 @@ def pending_upgrade(engine: Engine) -> tuple[str | None, str] | None:
 
 def run_migrations(engine: Engine) -> None:
     cfg = _alembic_config()
-    with engine.begin() as conn:
-        cfg.attributes["connection"] = conn
-        command.upgrade(cfg, "head")
+    with engine.connect() as conn:
+        sqlite = conn.dialect.name == "sqlite"
+        if sqlite:
+            # Batch mode rebuilds a table by copying it and dropping the old one. With foreign keys
+            # on, that drop cascades and deletes every row pointing at the table (a debt's balances,
+            # owners and pots). SQLite ignores this setting inside a transaction, so set it first.
+            conn.exec_driver_sql("PRAGMA foreign_keys=OFF")
+            conn.commit()
+        try:
+            with conn.begin():
+                cfg.attributes["connection"] = conn
+                command.upgrade(cfg, "head")
+                if sqlite:
+                    broken = conn.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
+                    if broken:
+                        # Raising rolls the whole upgrade back, leaving the database as it was.
+                        raise RuntimeError(f"Upgrade would leave rows pointing nowhere: {broken}")
+        finally:
+            if sqlite:
+                conn.exec_driver_sql("PRAGMA foreign_keys=ON")
+                conn.commit()
 
 
 def get_session(request: Request) -> Iterator[Session]:
