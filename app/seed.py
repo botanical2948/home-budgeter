@@ -27,7 +27,11 @@ def seed(session: Session, today: dt.date, months: int = 20) -> None:
     rng = random.Random(42)
     me, partner = Person(name="Me"), Person(name="Partner")
     saver = Pot(
-        name="Easy Access Saver", kind="savings", provider="Demo Bank", owners=[me, partner]
+        name="Easy Access Saver",
+        kind="savings",
+        provider="Demo Bank",
+        interest_bp=425,
+        owners=[me, partner],
     )
     isa = Pot(name="Stocks & Shares ISA", kind="isa", provider="Demo Invest", owners=[me])
     lisa = Pot(name="Lifetime ISA", kind="isa", provider="Demo Bank", owners=[partner])
@@ -106,6 +110,7 @@ def seed(session: Session, today: dt.date, months: int = 20) -> None:
         name="Credit card",
         kind="credit_card",
         lender="Demo Card Co",
+        interest_bp=0,
         ends_on=today + dt.timedelta(days=150),
         owners=[me],
         pot_links=[DebtPot(pot=card_pot)],
@@ -114,6 +119,7 @@ def seed(session: Session, today: dt.date, months: int = 20) -> None:
         name="Car loan",
         kind="loan",
         lender="Demo Finance",
+        interest_bp=690,
         owners=[me, partner],
         # Taken out before tracking began, so its starting amount is recorded separately.
         original_pence=12_000_00,

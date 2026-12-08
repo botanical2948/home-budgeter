@@ -8,7 +8,7 @@ from .. import providers
 from ..db import SessionDep
 from ..forms import datetime_input, parse_date, parse_recorded_at, redirect, text
 from ..models import DEBT_KINDS, Debt, DebtPot, DebtUpdate, Person, Pot, now
-from ..money import parse_pounds, pence_to_input
+from ..money import parse_pounds, parse_rate, pence_to_input, rate_to_input
 from ..services.debts import build_debt_view, debt_chart_data
 from ..services.history import earlier_versions, first_logged, revise
 from ..services.views import build_planner
@@ -76,6 +76,7 @@ def _values(debt: Debt | None) -> dict:
             "name": "",
             "kind": "credit_card",
             "lender": "",
+            "interest": "",
             "ends_on": "",
             "original": "",
             "started_on": "",
@@ -89,6 +90,7 @@ def _values(debt: Debt | None) -> dict:
         "name": debt.name,
         "kind": debt.kind,
         "lender": debt.lender or "",
+        "interest": rate_to_input(debt.interest_bp),
         "ends_on": debt.ends_on.isoformat() if debt.ends_on else "",
         "original": pence_to_input(debt.original_pence) if debt.original_pence else "",
         "started_on": debt.started_on.isoformat() if debt.started_on else "",
@@ -104,6 +106,7 @@ def _parse(form, session: Session, debt: Debt | None):
         "name": text(form, "name", 120),
         "kind": text(form, "kind"),
         "lender": text(form, "lender", 120),
+        "interest": text(form, "interest"),
         "ends_on": text(form, "ends_on"),
         "original": text(form, "original"),
         "started_on": text(form, "started_on"),
@@ -124,6 +127,12 @@ def _parse(form, session: Session, debt: Debt | None):
     values["lender"] = providers.parse(
         values["lender"], debt.lender if debt else None, "Lender", errors
     )
+    values["interest_bp"] = None
+    if values["interest"]:
+        try:
+            values["interest_bp"] = parse_rate(values["interest"])
+        except ValueError as e:
+            errors.append(f"Interest rate: {e}")
     dates = {
         "ends_on": parse_date(values["ends_on"], "End date", errors, required=False),
         "started_on": parse_date(values["started_on"], "Start date", errors, required=False),
@@ -165,6 +174,7 @@ def _apply(session: Session, debt: Debt, values: dict, dates: dict) -> None:
     debt.name = values["name"]
     debt.kind = values["kind"]
     debt.lender = values["lender"] or None
+    debt.interest_bp = values["interest_bp"]
     debt.notes = values["notes"] or None
     debt.owners = list(session.scalars(select(Person).where(Person.id.in_(values["owners"]))))
     existing = {link.pot_id: link for link in debt.pot_links}

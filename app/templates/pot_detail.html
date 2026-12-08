@@ -7,7 +7,7 @@
   <div>
     <p class="muted small"><a href="/pots">Pots</a> /</p>
     <h1>{{ pot.name }}{% if pot.archived %} <span class="chip">Archived</span>{% endif %}</h1>
-    <p class="muted">{{ pot.kind_label }}{% if pot.provider %} · {{ inline_logo(pot.provider) }}{{ pot.provider }}{% endif %}</p>
+    <p class="muted">{{ pot.kind_label }}{% if pot.provider %} · {{ inline_logo(pot.provider) }}{{ pot.provider }}{% endif %}{% if pot.interest_bp and pot.kind in RATE_KINDS %} · {{ pot.interest_bp | rate }} AER{% endif %}</p>
     <div style="margin-top:.4rem">{{ owner_chips(pot) }}</div>
   </div>
   <div class="actions">
@@ -35,6 +35,13 @@
     <div class="tile-value">{{ allocated | gbp0 }}</div>
     <div class="tile-sub">{% if not funded and not debt_cover %}Not linked to any goal{% elif summary.balance_pence > allocated %}{{ (summary.balance_pence - allocated) | gbp0 }} not needed by any goal{% else %}All of it{% endif %}</div>
   </div>
+  {% if pot.interest_bp and pot.kind in RATE_KINDS %}
+  <div class="tile">
+    <div class="tile-label">Interest</div>
+    <div class="tile-value delta-up">+{{ monthly_interest(summary.balance_pence, pot.interest_bp) | gbp }}<span class="muted small"> /month</span></div>
+    <div class="tile-sub">About {{ (monthly_interest(summary.balance_pence, pot.interest_bp) * 12) | gbp0 }} a year at {{ pot.interest_bp | rate }} AER on today's balance</div>
+  </div>
+  {% endif %}
 </section>
 
 <div class="grid-2">

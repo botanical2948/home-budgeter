@@ -18,7 +18,7 @@
         <h3>{{ s.pot.name }}</h3>
         {{ provider_badge(s.pot.provider) }}
       </div>
-      <div class="goal-amounts"><span class="big">{{ s.balance_pence | gbp0 }}</span></div>
+      <div class="goal-amounts"><span class="big">{{ s.balance_pence | gbp0 }}</span>{% if s.pot.interest_bp and s.pot.kind in RATE_KINDS %}<span class="muted">{{ s.pot.interest_bp | rate }} AER</span>{% endif %}</div>
       {% if s.stale %}<div class="small">{{ freshness(s) }}</div>{% endif %}
       <div class="goal-pots muted">
         {% if r.debt or r.goals %}{% if r.debt %}Covers {{ r.debt.name }}{% if r.goals %} · {% endif %}{% endif %}{% if r.goals %}Funds {{ r.goals | join(', ') }}{% endif %}{% if s.balance_pence > r.used %} · {{ (s.balance_pence - r.used) | gbp0 }} spare{% endif %}{% else %}Not linked to a goal{% endif %}

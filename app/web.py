@@ -4,8 +4,8 @@ from pathlib import Path
 from fastapi.templating import Jinja2Templates
 
 from . import providers
-from .models import DEBT_KINDS, GOAL_KINDS, KIND_SLOTS, POT_KINDS, PRIORITIES
-from .money import format_gbp, pence_to_input
+from .models import DEBT_KINDS, GOAL_KINDS, KIND_SLOTS, POT_KINDS, PRIORITIES, RATE_KINDS
+from .money import format_gbp, format_rate, monthly_interest, pence_to_input
 
 templates = Jinja2Templates(directory=Path(__file__).resolve().parent / "templates")
 
@@ -71,6 +71,7 @@ env.filters.update(
     gbp=format_gbp,
     gbp0=lambda p: format_gbp(p, decimals=False),
     pence_input=pence_to_input,
+    rate=format_rate,
     pct=_pct,
     nice_date=_nice_date,
     nice_datetime=_nice_datetime,
@@ -94,4 +95,6 @@ env.globals["CSS_VERSION"] = int(
 env.globals["DEBT_KINDS"] = DEBT_KINDS
 env.globals["KIND_SLOTS"] = KIND_SLOTS
 env.globals["PRIORITIES"] = PRIORITIES
+env.globals["RATE_KINDS"] = RATE_KINDS
+env.globals["monthly_interest"] = monthly_interest
 env.globals["GOAL_KINDS"] = GOAL_KINDS

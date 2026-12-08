@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import errors_box, money_input, provider_picker, provider_picker_assets %}
+{% from "_macros.html" import errors_box, money_input, rate_input, provider_picker, provider_picker_assets %}
 {% set nav = 'pots' %}
 {% block title %}{{ 'Edit ' ~ pot.name if pot else 'New pot' }}{% endblock %}
 {% block content %}
@@ -23,6 +23,9 @@
     </label>
     <label>Provider
       {{ provider_picker('provider', values.provider, 'e.g. Monzo') }}
+    </label>
+    <label data-rate-field{% if values.kind not in RATE_KINDS %} hidden{% endif %}>Interest rate (AER)
+      {{ rate_input('interest', values.interest, '4.5') }}
     </label>
   </div>
 
@@ -59,4 +62,14 @@
 </form>
 {% endblock %}
 
-{% block scripts %}{{ provider_picker_assets() }}{% endblock %}
+{% block scripts %}{{ provider_picker_assets() }}
+<script>
+  // The interest rate box is only for savings accounts and ISAs.
+  (function () {
+    const kind = document.querySelector('select[name=kind]');
+    const field = document.querySelector('[data-rate-field]');
+    const rateKinds = {{ RATE_KINDS | list | tojson }};
+    kind.addEventListener('change', () => { field.hidden = !rateKinds.includes(kind.value); });
+  })();
+</script>
+{% endblock %}

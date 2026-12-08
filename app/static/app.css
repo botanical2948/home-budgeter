@@ -97,6 +97,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; display:
 .inline-form { display: inline; margin: 0; }
 
 form.stack { display: grid; gap: 1rem; max-width: 640px; }
+[hidden] { display: none !important; }
 label { display: block; font-weight: 550; font-size: 0.9rem; }
 label > input, label > select, label > textarea, label > .money-input { display: block; margin-top: 0.3rem; }
 label .hint { display: block; margin-top: 0.3rem; font-weight: 400; color: var(--text-secondary); font-size: 0.8rem; }
@@ -110,6 +111,11 @@ input[type="checkbox"], input[type="radio"] { width: 1rem; height: 1rem; accent-
 .money-input { position: relative; }
 .money-input::before { content: "£"; position: absolute; left: 0.6rem; top: 50%;
   transform: translateY(-50%); color: var(--text-secondary); pointer-events: none; }
+.rate-input { position: relative; display: block; }
+.rate-input::after { content: "%"; position: absolute; right: 0.6rem; top: 50%;
+  transform: translateY(-50%); color: var(--text-secondary); pointer-events: none; }
+.rate-input input { padding-right: 1.6rem; text-align: right; font-variant-numeric: tabular-nums; }
+label > .rate-input { margin-top: 0.3rem; }
 .money-input input { padding-left: 1.4rem; text-align: right; font-variant-numeric: tabular-nums; }
 fieldset { border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; margin: 0; }
 legend { font-weight: 600; padding: 0 0.3rem; }
@@ -263,3 +269,5 @@ h1 .chip { vertical-align: middle; font-size: 0.8rem; }
 .picker-list .provider-logo--inline { vertical-align: 0; }
 .picker-blank { width: 16px; height: 16px; flex: none; }
 .picker-empty { color: var(--text-secondary); cursor: default; }
+
+.nowrap { white-space: nowrap; }

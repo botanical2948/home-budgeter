@@ -7,8 +7,17 @@ from sqlalchemy.orm import Session, selectinload
 from .. import providers
 from ..db import SessionDep
 from ..forms import datetime_input, parse_recorded_at, redirect, text
-from ..models import KIND_SECTIONS, KIND_SLOTS, POT_KINDS, GoalPot, Person, Pot, PotUpdate
-from ..money import parse_pounds
+from ..models import (
+    KIND_SECTIONS,
+    KIND_SLOTS,
+    POT_KINDS,
+    RATE_KINDS,
+    GoalPot,
+    Person,
+    Pot,
+    PotUpdate,
+)
+from ..money import parse_pounds, parse_rate, rate_to_input
 from ..services.timeseries import value_on
 from ..services.views import (
     build_planner,
@@ -97,6 +106,7 @@ def _values_from_pot(pot: Pot | None) -> dict:
             "name": "",
             "kind": "savings",
             "provider": "",
+            "interest": "",
             "notes": "",
             "owners": set(),
             "opening": "",
@@ -106,6 +116,7 @@ def _values_from_pot(pot: Pot | None) -> dict:
         "name": pot.name,
         "kind": pot.kind,
         "provider": pot.provider or "",
+        "interest": rate_to_input(pot.interest_bp),
         "notes": pot.notes or "",
         "owners": {p.id for p in pot.owners},
     }
@@ -117,6 +128,7 @@ def _parse(form, session: Session, pot: Pot | None):
         "name": text(form, "name", 120),
         "kind": text(form, "kind"),
         "provider": text(form, "provider", 120),
+        "interest": text(form, "interest"),
         "notes": text(form, "notes"),
         "owners": {int(x) for x in form.getlist("owner")},
         "opening": text(form, "opening"),
@@ -133,6 +145,13 @@ def _parse(form, session: Session, pot: Pot | None):
     values["provider"] = providers.parse(
         values["provider"], pot.provider if pot else None, "Provider", errors
     )
+    # Only savings accounts and ISAs have a rate; for other types the box is hidden and ignored.
+    values["interest_bp"] = None
+    if values["kind"] in RATE_KINDS and values["interest"]:
+        try:
+            values["interest_bp"] = parse_rate(values["interest"])
+        except ValueError as e:
+            errors.append(f"Interest rate: {e}")
 
     opening = None
     opening_at = None
@@ -151,6 +170,7 @@ def _apply(session: Session, pot: Pot, values: dict) -> None:
     pot.name = values["name"]
     pot.kind = values["kind"]
     pot.provider = values["provider"] or None
+    pot.interest_bp = values["interest_bp"]
     pot.notes = values["notes"] or None
     pot.owners = list(session.scalars(select(Person).where(Person.id.in_(values["owners"]))))
 

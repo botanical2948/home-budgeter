@@ -820,3 +820,116 @@ def test_zero_percent_date_moves_into_the_end_date(tmp_path):
     # Foreign keys are back on for the app afterwards.
     with engine.connect() as conn:
         assert conn.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
+
+
+def test_rates_are_parsed_and_shown():
+    from app.money import format_rate, monthly_interest, parse_rate
+
+    assert parse_rate("4.25%") == 425 and parse_rate(" 24.9 ") == 2490 and parse_rate("0") == 0
+    for bad in ("abc", "-1", "101", ""):
+        with pytest.raises(ValueError):
+            parse_rate(bad)
+    assert [format_rate(x) for x in (425, 410, 500, 2490, 0)] == [
+        "4.25%",
+        "4.1%",
+        "5%",
+        "24.9%",
+        "0%",
+    ]
+    assert monthly_interest(10_000_00, 450) == 3675  # £10,000 at 4.5% AER: about £36.75 a month
+    assert monthly_interest(10_000_00, 0) == 0 and monthly_interest(-5, 450) == 0
+
+
+def test_interest_rates_on_pots_and_debts(client):
+    r = client.post(
+        "/pots/new",
+        data={
+            "name": "Saver",
+            "kind": "savings",
+            "interest": "4.5",
+            "opening": "10000",
+            "opening_at": "2026-01-01T09:00",
+        },
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    saver = _id_from(r, "/pots/")
+    page = client.get(f"/pots/{saver}").text
+    assert "4.5% AER" in page and "£36.75" in page
+    assert "4.5% AER" in client.get("/pots").text
+    assert 'value="4.5"' in client.get(f"/pots/{saver}/edit").text
+
+    # Only savings accounts and ISAs keep a rate.
+    r = client.post(
+        "/pots/new",
+        data={"name": "Pot", "kind": "monzo_pot", "interest": "3"},
+        follow_redirects=False,
+    )
+    assert "AER" not in client.get(r.headers["location"]).text
+    r = client.post("/pots/new", data={"name": "Bad", "kind": "isa", "interest": "lots"})
+    assert r.status_code == 400 and "Interest rate:" in r.text
+
+    r = client.post(
+        "/debts/new",
+        data={
+            "name": "Card",
+            "kind": "credit_card",
+            "interest": "24.9",
+            "opening": "2000",
+            "opening_at": "2026-01-01T09:00",
+        },
+        follow_redirects=False,
+    )
+    card = r.headers["location"]
+    page = client.get(card).text
+    assert "24.9% APR" in page and "/month" in page
+    assert "24.9% APR" in client.get("/debts").text
+    r = client.post(
+        "/debts/new",
+        data={"name": "Mortgage", "kind": "mortgage", "interest": "0"},
+        follow_redirects=False,
+    )
+    page = client.get(r.headers["location"]).text
+    assert "Mortgage" in page and "Interest-free" in page
+
+
+def test_interest_rate_upgrade_keeps_linked_rows(tmp_path):
+    import sqlite3
+
+    from alembic import command
+    from alembic.config import Config
+
+    from app.db import MIGRATIONS_DIR, make_engine, run_migrations
+
+    engine = make_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    cfg = Config()
+    cfg.set_main_option("script_location", str(MIGRATIONS_DIR))
+    with engine.begin() as conn:
+        cfg.attributes["connection"] = conn
+        command.upgrade(cfg, "0009")
+        conn.exec_driver_sql("INSERT INTO people (name, created_at) VALUES ('Me', '2026-01-01')")
+        conn.exec_driver_sql(
+            "INSERT INTO pots (name, kind, archived, created_at) VALUES "
+            "('pot', 'savings', 0, '2026-01-01')"
+        )
+        conn.exec_driver_sql(
+            "INSERT INTO debts (name, kind, archived, created_at) VALUES "
+            "('card', 'credit_card', 0, '2026-01-01')"
+        )
+        conn.exec_driver_sql("INSERT INTO pot_owners VALUES (1, 1)")
+        conn.exec_driver_sql("INSERT INTO debt_owners VALUES (1, 1)")
+        conn.exec_driver_sql("INSERT INTO debt_pots VALUES (1, 1)")
+        conn.exec_driver_sql(
+            "INSERT INTO pot_updates (pot_id, balance_pence, recorded_at, created_at) VALUES "
+            "(1, 100, '2026-01-01', '2026-01-01')"
+        )
+        conn.exec_driver_sql(
+            "INSERT INTO debt_updates (debt_id, balance_pence, recorded_at, created_at) VALUES "
+            "(1, 100, '2026-01-01', '2026-01-01')"
+        )
+    run_migrations(engine)
+    con = sqlite3.connect(tmp_path / "old.db")
+    for table in ("pot_owners", "pot_updates", "debt_owners", "debt_pots", "debt_updates"):
+        assert con.execute(f"select count(*) from {table}").fetchone() == (1,), table
+    assert "interest_bp" in [r[1] for r in con.execute("pragma table_info(pots)")]
+    assert "interest_bp" in [r[1] for r in con.execute("pragma table_info(debts)")]

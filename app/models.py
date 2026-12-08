@@ -52,6 +52,8 @@ KIND_SECTIONS = {
 }
 # Colour slot per type (app.css .slot-N): red, green, purple, blue, orange. Used for tile borders
 # and the net worth bar.
+# Pot types that can have an interest rate (AER).
+RATE_KINDS = {"savings", "isa"}
 KIND_SLOTS = {"monzo_pot": 8, "savings": 6, "isa": 7, "investment": 1, "pension": 2}
 
 
@@ -98,6 +100,8 @@ class Pot(Base):
     name: Mapped[str] = mapped_column(String(120), unique=True)
     kind: Mapped[str] = mapped_column(String(20), default="savings")
     provider: Mapped[str | None] = mapped_column(String(120))
+    # Interest rate (AER) in hundredths of a percent: 425 is 4.25%. Savings accounts and ISAs.
+    interest_bp: Mapped[int | None] = mapped_column(Integer)
     notes: Mapped[str | None] = mapped_column(Text)
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=now)
@@ -202,6 +206,8 @@ class Debt(Base):
     name: Mapped[str] = mapped_column(String(120), unique=True)
     kind: Mapped[str] = mapped_column(String(20), default="credit_card")
     lender: Mapped[str | None] = mapped_column(String(120))
+    # Interest rate (APR) in hundredths of a percent: 2490 is 24.9%. 0 means interest-free.
+    interest_bp: Mapped[int | None] = mapped_column(Integer)
     # What was owed when the debt started, so progress can be shown on a part-repaid debt. Kept
     # apart from the balance history: one old entry would make the recent repayment rate look huge.
     original_pence: Mapped[int | None] = mapped_column(Integer)

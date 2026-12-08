@@ -45,6 +45,11 @@
     placeholder="{{ placeholder }}" {% if label %}aria-label="{{ label }}"{% endif %} {% if autofocus %}autofocus{% endif %}></span>
 {% endmacro %}
 
+{% macro rate_input(name, value='', placeholder='') %}
+  <span class="rate-input"><input name="{{ name }}" value="{{ value }}" inputmode="decimal" autocomplete="off"
+    placeholder="{{ placeholder }}"></span>
+{% endmacro %}
+
 {% macro debt_badge(status) %}
   {% set s = {
     'paid_off':     ('good',    '✓', 'Paid off'),
@@ -64,7 +69,7 @@
     <div class="goal-card-head">
       <div>
         <h3>{{ d.name }}</h3>
-        <span class="muted small">{{ d.kind_label }}</span>
+        <span class="muted small">{{ d.kind_label }}{% if d.interest_bp is not none %} <span class="nowrap">· {% if d.interest_bp %}{{ d.interest_bp | rate }} APR{% else %}Interest-free{% endif %}</span>{% endif %}</span>
         {% if v.status != 'needs_data' %}<div class="small">{{ debt_badge(v.status) }}</div>{% endif %}
       </div>
       {{ provider_badge(d.lender) }}

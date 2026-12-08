@@ -8,7 +8,7 @@
   <div>
     <p class="muted small"><a href="/debts">Debts</a> /</p>
     <h1>{{ debt.name }}{% if debt.archived %} <span class="chip">Archived</span>{% endif %}</h1>
-    <p class="muted">{{ debt.kind_label }}{% if debt.lender %} · {{ inline_logo(debt.lender) }}{{ debt.lender }}{% endif %}{% if debt.ends_on %} · Ends {{ debt.ends_on | nice_date }}{% endif %}</p>
+    <p class="muted">{{ debt.kind_label }}{% if debt.lender %} · {{ inline_logo(debt.lender) }}{{ debt.lender }}{% endif %}{% if debt.interest_bp is not none %} · {% if debt.interest_bp %}{{ debt.interest_bp | rate }} APR{% else %}Interest-free{% endif %}{% endif %}{% if debt.ends_on %} · Ends {{ debt.ends_on | nice_date }}{% endif %}</p>
     <div style="margin-top:.4rem">{{ owner_chips(debt) }}</div>
   </div>
   <div class="actions">
@@ -46,6 +46,14 @@
     <div class="tile-value">{% if v.status in ('paid_off', 'covered') %}Now{% elif v.clear_date %}{{ v.clear_date | nice_date }}{% else %}–{% endif %}</div>
     <div class="tile-sub">{% if v.status == 'covered' %}What's set aside covers it{% elif v.clear_date %}At the current rate{% endif %}</div>
   </div>
+  {% if debt.interest_bp and v.owed_pence > 0 %}
+  {% set interest = monthly_interest(v.owed_pence, debt.interest_bp) %}
+  <div class="tile">
+    <div class="tile-label">Interest</div>
+    <div class="tile-value delta-down">{{ interest | gbp }}<span class="muted small"> /month</span></div>
+    <div class="tile-sub">About {{ (interest * 12) | gbp0 }} a year at {{ debt.interest_bp | rate }} APR on today's balance</div>
+  </div>
+  {% endif %}
   {% if debt.ends_on and v.true_pence > 0 %}
   {% set days_to_end = (debt.ends_on - today).days %}
   <div class="tile">

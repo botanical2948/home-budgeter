@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import errors_box, money_input, provider_picker, provider_picker_assets %}
+{% from "_macros.html" import errors_box, money_input, rate_input, provider_picker, provider_picker_assets %}
 {% set nav = 'debts' %}
 {% block title %}{{ 'Edit ' ~ debt.name if debt else 'New debt' }}{% endblock %}
 {% block content %}
@@ -23,6 +23,10 @@
     </label>
     <label>Lender <span class="opt">(optional)</span>
       {{ provider_picker('lender', values.lender, 'e.g. Barclaycard') }}
+    </label>
+    <label>Interest rate (APR)
+      {{ rate_input('interest', values.interest, '24.9') }}
+      <span class="hint">0 for an interest-free deal</span>
     </label>
   </div>
   <div class="row">
