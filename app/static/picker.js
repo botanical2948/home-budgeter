@@ -49,8 +49,11 @@
       }
     }
 
-    function open() {
-      shown = matches(input.value);
+    // showAll: on first click, list everything (with the current choice highlighted) so a
+    // provider that's already set can be changed without clearing the box first.
+    function open(showAll) {
+      const current = showAll ? find(input.value) : null;
+      shown = current ? choices : matches(input.value);
       list.replaceChildren();
       if (!shown.length) {
         const li = document.createElement('li');
@@ -81,7 +84,8 @@
       list.hidden = false;
       input.setAttribute('aria-expanded', 'true');
       active = -1;
-      if (input.value.trim() && shown.length) highlight(0);
+      if (current) highlight(shown.indexOf(current));
+      else if (input.value.trim() && shown.length) highlight(0);
     }
 
     function choose(c) {
@@ -90,8 +94,8 @@
       close();
     }
 
-    input.addEventListener('focus', open);
-    input.addEventListener('input', () => { showLogo(); open(); });
+    input.addEventListener('focus', () => { input.select(); open(true); });
+    input.addEventListener('input', () => { showLogo(); open(false); });
     input.addEventListener('blur', () => {
       // Typed in full ("amex")? Tidy it to the listed name.
       const c = find(input.value);
@@ -102,7 +106,7 @@
     input.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
-        if (list.hidden) open();
+        if (list.hidden) open(true);
         const n = shown.length;
         if (!n) return;
         highlight(e.key === 'ArrowDown' ? (active + 1) % n : (active - 1 + n) % n);
