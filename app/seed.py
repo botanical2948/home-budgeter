@@ -99,14 +99,14 @@ def seed(session: Session, today: dt.date, months: int = 20) -> None:
         ]
     )
 
-    # Debts: a 0% credit card that stays flat while a pot saves up to clear it, and a loan
+    # Debts: a credit card that stays flat while a pot saves up to clear it, and a loan
     # that's paid down each month.
     card_pot = Pot(name="Credit card fund", kind="monzo_pot", provider="Monzo", owners=[me])
     card = Debt(
-        name="0% credit card",
+        name="Credit card",
         kind="credit_card",
         lender="Demo Card Co",
-        interest_free_until=today + dt.timedelta(days=150),
+        ends_on=today + dt.timedelta(days=150),
         owners=[me],
         pot_links=[DebtPot(pot=card_pot)],
     )

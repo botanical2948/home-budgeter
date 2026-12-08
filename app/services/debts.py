@@ -211,10 +211,8 @@ def build_debt_view(debt: Debt, book: DebtBook, today: dt.date) -> DebtView:
 
 
 def next_deadline(debt: Debt, today: dt.date) -> dt.date | None:
-    """The soonest date still to come that the debt should be cleared by: a 0% deal ending, or the
-    debt's end date."""
-    upcoming = [d for d in (debt.interest_free_until, debt.ends_on) if d and d >= today]
-    return min(upcoming, default=None)
+    """The debt's end date, if it's still to come: when it should be cleared by."""
+    return debt.ends_on if debt.ends_on and debt.ends_on >= today else None
 
 
 def debt_chart_data(view: DebtView, today: dt.date) -> dict:
@@ -243,9 +241,6 @@ def debt_chart_data(view: DebtView, today: dt.date) -> dict:
         "trueDebt": line(view.true_points, view.true_pence) if view.links else None,
         "extendedToToday": bool(view.owed_points) and view.owed_points[-1].day < today,
         "projection": projection,
-        "interestFreeUntil": (
-            view.debt.interest_free_until.isoformat() if view.debt.interest_free_until else None
-        ),
         "endsOn": view.debt.ends_on.isoformat() if view.debt.ends_on else None,
         # Dashed line from the starting amount to the first logged balance.
         "start": start,

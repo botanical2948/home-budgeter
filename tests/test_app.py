@@ -236,7 +236,7 @@ def test_demo_seed(tmp_path):
             assert c.get(f"/pots/{pot_id}").status_code == 200
         for debt_id in (1, 2):
             assert c.get(f"/debts/{debt_id}").status_code == 200
-        assert "0% credit card" in dash.text and "Car loan" in dash.text
+        assert "Credit card" in dash.text and "Car loan" in dash.text
         assert c.get("/debts").status_code == 200
         assert c.get("/updates/new").status_code == 200
         assert c.get("/pots").status_code == 200
@@ -315,7 +315,7 @@ def test_pot_type_migration(tmp_path):
 
 
 def _debt_setup(client):
-    """A £3,000 0% card, with a pot holding £1,000 set aside for it that also funds a goal."""
+    """A £3,000 card, with a pot holding £1,000 set aside for it that also funds a goal."""
     pot = _id_from(
         client.post(
             "/pots/new",
@@ -351,7 +351,7 @@ def _debt_setup(client):
             "pot": str(pot),
             "opening": "3000",
             "opening_at": "2026-01-01T09:00",
-            "interest_free_until": "2099-01-01",
+            "ends_on": "2099-01-01",
         },
         follow_redirects=False,
     )
@@ -674,9 +674,9 @@ def test_end_date_counts_as_a_deadline():
     from app.services.debts import next_deadline
 
     today = dt.date(2026, 6, 1)
-    debt = Debt(interest_free_until=dt.date(2026, 9, 1), ends_on=dt.date(2028, 1, 1))
-    assert next_deadline(debt, today) == dt.date(2026, 9, 1)  # the 0% deal ends first
-    assert next_deadline(debt, dt.date(2026, 10, 1)) == dt.date(2028, 1, 1)  # then the end date
+    debt = Debt(ends_on=dt.date(2028, 1, 1))
+    assert next_deadline(debt, today) == dt.date(2028, 1, 1)
+    assert next_deadline(debt, dt.date(2028, 2, 1)) is None  # passed
     assert next_deadline(Debt(), today) is None
 
 
@@ -774,3 +774,31 @@ def test_provider_must_come_from_the_list(tmp_path):
             follow_redirects=False,
         )
         assert r.status_code == 303
+
+
+def test_zero_percent_date_moves_into_the_end_date(tmp_path):
+    import sqlite3
+
+    from alembic import command
+    from alembic.config import Config
+
+    from app.db import MIGRATIONS_DIR, make_engine, run_migrations
+
+    engine = make_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    cfg = Config()
+    cfg.set_main_option("script_location", str(MIGRATIONS_DIR))
+    with engine.begin() as conn:
+        cfg.attributes["connection"] = conn
+        command.upgrade(cfg, "0008")
+        conn.exec_driver_sql(
+            "INSERT INTO debts (name, kind, interest_free_until, ends_on, archived, created_at) "
+            "VALUES ('card', 'credit_card', '2027-01-28', NULL, 0, '2026-01-01'),"
+            "('loan', 'loan', '2027-01-01', '2029-06-01', 0, '2026-01-01'),"
+            "('other', 'other', NULL, NULL, 0, '2026-01-01')"
+        )
+    run_migrations(engine)
+    con = sqlite3.connect(tmp_path / "old.db")
+    ends = dict(con.execute("select name, ends_on from debts"))
+    assert ends == {"card": "2027-01-28", "loan": "2029-06-01", "other": None}
+    columns = [row[1] for row in con.execute("pragma table_info(debts)")]
+    assert "interest_free_until" not in columns

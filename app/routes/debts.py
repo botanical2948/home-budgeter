@@ -76,7 +76,6 @@ def _values(debt: Debt | None) -> dict:
             "name": "",
             "kind": "credit_card",
             "lender": "",
-            "interest_free_until": "",
             "ends_on": "",
             "original": "",
             "started_on": "",
@@ -90,9 +89,6 @@ def _values(debt: Debt | None) -> dict:
         "name": debt.name,
         "kind": debt.kind,
         "lender": debt.lender or "",
-        "interest_free_until": debt.interest_free_until.isoformat()
-        if debt.interest_free_until
-        else "",
         "ends_on": debt.ends_on.isoformat() if debt.ends_on else "",
         "original": pence_to_input(debt.original_pence) if debt.original_pence else "",
         "started_on": debt.started_on.isoformat() if debt.started_on else "",
@@ -108,7 +104,6 @@ def _parse(form, session: Session, debt: Debt | None):
         "name": text(form, "name", 120),
         "kind": text(form, "kind"),
         "lender": text(form, "lender", 120),
-        "interest_free_until": text(form, "interest_free_until"),
         "ends_on": text(form, "ends_on"),
         "original": text(form, "original"),
         "started_on": text(form, "started_on"),
@@ -129,7 +124,6 @@ def _parse(form, session: Session, debt: Debt | None):
     values["lender"] = providers.parse(
         values["lender"], debt.lender if debt else None, "Lender", errors
     )
-    until = parse_date(values["interest_free_until"], "0% until", errors, required=False)
     dates = {
         "ends_on": parse_date(values["ends_on"], "End date", errors, required=False),
         "started_on": parse_date(values["started_on"], "Start date", errors, required=False),
@@ -162,17 +156,15 @@ def _parse(form, session: Session, debt: Debt | None):
         except ValueError as e:
             errors.append(f"Amount owed: {e}")
         opening_at = parse_recorded_at(values["opening_at"], errors)
-    return values, errors, (until, dates), opening, opening_at
+    return values, errors, dates, opening, opening_at
 
 
-def _apply(session: Session, debt: Debt, values: dict, parsed: tuple) -> None:
-    until, dates = parsed
+def _apply(session: Session, debt: Debt, values: dict, dates: dict) -> None:
     for key, val in dates.items():
         setattr(debt, key, val)
     debt.name = values["name"]
     debt.kind = values["kind"]
     debt.lender = values["lender"] or None
-    debt.interest_free_until = until
     debt.notes = values["notes"] or None
     debt.owners = list(session.scalars(select(Person).where(Person.id.in_(values["owners"]))))
     existing = {link.pot_id: link for link in debt.pot_links}

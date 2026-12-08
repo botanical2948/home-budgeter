@@ -84,7 +84,7 @@
     {% set deadline = next_deadline(d) %}
     <div class="goal-meta">
       <span>{{ (v.progress * 100) | round | int }}% cleared{% if v.monthly_paydown_pence and v.monthly_paydown_pence > 0 %} · ▼ {{ v.monthly_paydown_pence | gbp0 }}/month{% elif v.monthly_paydown_pence and v.monthly_paydown_pence < 0 %} · ▲ {{ (-v.monthly_paydown_pence) | gbp0 }}/month{% endif %}</span>
-      <span class="muted">{% if deadline and deadline == d.interest_free_until %}0% until {{ deadline | nice_date }}{% elif deadline %}Ends {{ deadline | nice_date }}{% elif v.clear_date %}Clear by {{ v.clear_date | nice_date }}{% endif %}</span>
+      <span class="muted">{% if deadline %}Ends {{ deadline | nice_date }}{% elif v.clear_date %}Clear by {{ v.clear_date | nice_date }}{% endif %}</span>
     </div>
   </a>
 {% endmacro %}

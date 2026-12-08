@@ -305,7 +305,7 @@
   }
 
   /* Debt over time: owed (muted) and the true debt after savings (accent), plus a projection to
-     zero and a marker where a 0% deal ends. */
+     zero and a marker at the end date. */
   function debtProgress(el, data) {
     mount(el, (t) => {
       const main = data.trueDebt || data.owed;
@@ -337,7 +337,6 @@
         });
       }
       const markers = [];
-      if (data.interestFreeUntil) markers.push({ xAxis: data.interestFreeUntil, label: { formatter: '0% ends' } });
       if (data.endsOn) markers.push({ xAxis: data.endsOn, label: { formatter: 'End date' } });
       if (markers.length) {
         series[0].markLine = {

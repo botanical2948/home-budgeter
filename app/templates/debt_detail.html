@@ -8,7 +8,7 @@
   <div>
     <p class="muted small"><a href="/debts">Debts</a> /</p>
     <h1>{{ debt.name }}{% if debt.archived %} <span class="chip">Archived</span>{% endif %}</h1>
-    <p class="muted">{{ debt.kind_label }}{% if debt.lender %} · {{ inline_logo(debt.lender) }}{{ debt.lender }}{% endif %}{% if debt.interest_free_until %} · 0% until {{ debt.interest_free_until | nice_date }}{% endif %}{% if debt.ends_on %} · Ends {{ debt.ends_on | nice_date }}{% endif %}</p>
+    <p class="muted">{{ debt.kind_label }}{% if debt.lender %} · {{ inline_logo(debt.lender) }}{{ debt.lender }}{% endif %}{% if debt.ends_on %} · Ends {{ debt.ends_on | nice_date }}{% endif %}</p>
     <div style="margin-top:.4rem">{{ owner_chips(debt) }}</div>
   </div>
   <div class="actions">
@@ -46,19 +46,6 @@
     <div class="tile-value">{% if v.status in ('paid_off', 'covered') %}Now{% elif v.clear_date %}{{ v.clear_date | nice_date }}{% else %}–{% endif %}</div>
     <div class="tile-sub">{% if v.status == 'covered' %}What's set aside covers it{% elif v.clear_date %}At the current rate{% endif %}</div>
   </div>
-  {% if debt.interest_free_until and v.true_pence > 0 %}
-  {% set days_left = (debt.interest_free_until - today).days %}
-  <div class="tile">
-    <div class="tile-label">Needed to clear before 0% ends</div>
-    {% if days_left > 0 %}
-      {% set months_left = [days_left / 30.4375, 1] | max %}
-      <div class="tile-value">{{ (v.true_pence / months_left) | round(0, 'ceil') | gbp0 }}<span class="muted small"> /month</span></div>
-      <div class="tile-sub">{{ days_left // 30 }} months left on 0%</div>
-    {% else %}
-      <div class="tile-value delta-down">Ended</div><div class="tile-sub">0% ended {{ debt.interest_free_until | nice_date }}</div>
-    {% endif %}
-  </div>
-  {% endif %}
   {% if debt.ends_on and v.true_pence > 0 %}
   {% set days_to_end = (debt.ends_on - today).days %}
   <div class="tile">
@@ -84,7 +71,6 @@
       {% else %}<li><span class="line-key"></span><span class="label">Owed</span></li>{% endif %}
       {% if chart.projection %}<li><span class="line-key line-key--dashed"></span><span class="label">Projection at current rate</span></li>{% endif %}
       {% if chart.start %}<li><span class="line-key line-key--dashed line-key--muted"></span><span class="label">From the starting amount</span></li>{% endif %}
-      {% if chart.interestFreeUntil %}<li><span class="line-key line-key--thin line-key--muted"></span><span class="label">0% ends</span></li>{% endif %}
       {% if chart.endsOn %}<li><span class="line-key line-key--thin line-key--muted"></span><span class="label">End date</span></li>{% endif %}
     </ul>
     <div id="debt-chart" class="chart" role="img" aria-label="Line chart of {{ debt.name }} over time. History table below."></div>
