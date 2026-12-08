@@ -76,7 +76,8 @@
     </div>
     <div class="debt-figures">
       <div><div class="tile-label">Balance</div><div class="big">{{ v.owed_pence | gbp0 }}</div></div>
-      <div><div class="tile-label">True debt</div><div class="big">{{ v.true_pence | gbp0 }}</div></div>
+      {#- Without money set aside, the true debt is just the balance. #}
+      {% if v.links %}<div><div class="tile-label">True debt</div><div class="big">{{ v.true_pence | gbp0 }}</div></div>{% endif %}
     </div>
     {% if v.links or d.original_pence %}
     <div class="goal-pots muted">

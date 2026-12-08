@@ -933,3 +933,20 @@ def test_interest_rate_upgrade_keeps_linked_rows(tmp_path):
         assert con.execute(f"select count(*) from {table}").fetchone() == (1,), table
     assert "interest_bp" in [r[1] for r in con.execute("pragma table_info(pots)")]
     assert "interest_bp" in [r[1] for r in con.execute("pragma table_info(debts)")]
+
+
+def test_true_debt_only_shown_with_money_set_aside(client):
+    client.post("/debts/new", data={"name": "Loan", "kind": "loan", "opening": "6000"})
+    assert "True debt" not in client.get("/debts").text
+    page = client.get("/debts/1").text
+    assert "£6,000" in page and "True debt" not in page
+
+    client.post("/pots/new", data={"name": "Fund", "kind": "monzo_pot", "opening": "500"})
+    r = client.post(
+        "/debts/1/edit",
+        data={"name": "Loan", "kind": "loan", "pot": "1"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    assert "True debt" in client.get("/debts").text
+    assert "After £500 set aside" in client.get("/debts/1").text

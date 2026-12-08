@@ -23,8 +23,8 @@
 <section class="card">
   <div class="debt-figures debt-figures--large" style="margin-bottom:.6rem">
     <div><div class="tile-label">Balance</div><div class="big">{{ v.owed_pence | gbp0 }}</div></div>
-    <div><div class="tile-label">True debt</div><div class="big">{{ v.true_pence | gbp0 }}</div>
-      <div class="muted small">{% if v.links %}After {{ v.covered_pence | gbp0 }} set aside{% else %}No money set aside{% endif %}</div></div>
+    {% if v.links %}<div><div class="tile-label">True debt</div><div class="big">{{ v.true_pence | gbp0 }}</div>
+      <div class="muted small">After {{ v.covered_pence | gbp0 }} set aside</div></div>{% endif %}
   </div>
   {{ meter(v.progress, v.status in ('paid_off', 'covered'), large=true, label=debt.name ~ ' cleared') }}
   <p class="muted small" style="margin:.5rem 0 0">{{ (v.progress * 100) | round | int }}% cleared
