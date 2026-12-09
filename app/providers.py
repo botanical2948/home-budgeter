@@ -1,7 +1,7 @@
 """UK banks, savings providers, investment platforms, pension providers and lenders.
 
 The pot "Provider" and debt "Lender" boxes suggest these names as you type. A provider's logo is
-app/static/logos/<key>.png (or .svg), where <key> is its name in lower case with spaces and
+app/static/logos/banks/<key>.png (or .svg), where <key> is its name in lower case with spaces and
 punctuation removed ("Trading 212" -> trading212.png). To add a provider, add a line here and,
 if you have one, its logo file.
 """

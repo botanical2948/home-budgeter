@@ -9,9 +9,9 @@ from .money import format_gbp, format_rate, monthly_interest, pence_to_input
 
 templates = Jinja2Templates(directory=Path(__file__).resolve().parent / "templates")
 
-# Provider logos: app/static/logos/<key>.svg or .png, where <key> is the provider's name in lower
+# Provider logos: app/static/logos/banks/<key>.svg or .png, where <key> is the provider's name in lower
 # case with spaces and punctuation removed ("Trading 212" -> trading212.png). See providers.py.
-LOGO_DIR = Path(__file__).resolve().parent / "static" / "logos"
+LOGO_DIR = Path(__file__).resolve().parent / "static" / "logos" / "banks"
 
 
 def _load_logos() -> dict[str, str]:
@@ -20,7 +20,7 @@ def _load_logos() -> dict[str, str]:
     )
     logos: dict[str, str] = {}
     for f in files:
-        logos.setdefault(providers.key(f.stem), f"/static/logos/{f.name}")
+        logos.setdefault(providers.key(f.stem), f"/static/logos/banks/{f.name}")
     return logos
 
 

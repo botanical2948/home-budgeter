@@ -584,30 +584,30 @@ def test_goals_and_debts_are_added_from_their_own_pages(client):
 def test_provider_logos(client):
     from app.web import provider_logo
 
-    assert provider_logo("Monzo") == "/static/logos/monzo.svg"
-    assert provider_logo("Trading 212") == "/static/logos/trading212.png"
-    assert provider_logo("tandem") == "/static/logos/tandem.png"
-    assert provider_logo("Scottish Widows") == "/static/logos/scottishwidows.png"
+    assert provider_logo("Monzo") == "/static/logos/banks/monzo.svg"
+    assert provider_logo("Trading 212") == "/static/logos/banks/trading212.png"
+    assert provider_logo("tandem") == "/static/logos/banks/tandem.png"
+    assert provider_logo("Scottish Widows") == "/static/logos/banks/scottishwidows.png"
     for name in ("M&S", "M&S Bank", "Marks & Spencer", "marks and spencer"):
-        assert provider_logo(name) == "/static/logos/msbank.png"
+        assert provider_logo(name) == "/static/logos/banks/msbank.png"
     assert provider_logo("Bank of Nowhere") is None and provider_logo(None) is None
 
     client.post("/debts/new", data={"name": "Card", "kind": "credit_card", "lender": "M&S Bank"})
-    assert 'src="/static/logos/msbank.png"' in client.get("/debts").text
-    assert 'src="/static/logos/msbank.png"' in client.get("/debts/1").text
+    assert 'src="/static/logos/banks/msbank.png"' in client.get("/debts").text
+    assert 'src="/static/logos/banks/msbank.png"' in client.get("/debts/1").text
 
     client.post("/pots/new", data={"name": "Holiday", "kind": "monzo_pot", "provider": "Monzo"})
     client.post("/pots/new", data={"name": "Other", "kind": "savings", "provider": "Plum"})
     page = client.get("/pots").text
-    assert 'src="/static/logos/monzo.svg" width="24" height="24" alt="Monzo"' in page
-    assert 'src="/static/logos/plum.png" width="24" height="24" alt="Plum"' in page
-    assert client.get("/static/logos/trading212.png").status_code == 200
+    assert 'src="/static/logos/banks/monzo.svg" width="24" height="24" alt="Monzo"' in page
+    assert 'src="/static/logos/banks/plum.png" width="24" height="24" alt="Plum"' in page
+    assert client.get("/static/logos/banks/trading212.png").status_code == 200
 
 
 def test_debt_tile_has_logo_and_no_needs_data_badge(client):
     client.post("/debts/new", data={"name": "Card", "kind": "credit_card", "lender": "M&S Bank"})
     tiles = client.get("/debts").text
-    assert '<img class="provider-logo" src="/static/logos/msbank.png"' in tiles
+    assert '<img class="provider-logo" src="/static/logos/banks/msbank.png"' in tiles
     assert "Needs more updates" not in tiles
     assert "Needs more updates" in client.get("/debts/1").text  # still on the debt's own page
 
